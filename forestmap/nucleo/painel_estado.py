@@ -128,6 +128,29 @@ def marcacao_inicial(envio_ligado, resultado, projeto_da_camada, projeto_destino
     return True, True
 
 
+def conflitos_pendentes(registro, chave):
+    """P1c O-2: conflitos ainda abertos no app desta camada, somando TODOS os lotes
+    dela (não só o último). Continua depois de Atualizar; zera quando o servidor
+    disser que foi resolvido (situação "aplicado", conflitos 0)."""
+    total = 0
+    for dados in (registro.aceitos if registro else {}).values():
+        if chave in (dados.get("camadas") or []):
+            total += max(0, int(dados.get("conflitos") or 0))
+    return total
+
+
+def texto_conflitos(n):
+    return textos.SIT_CONFLITO_UM if n == 1 else textos.SIT_CONFLITO_VARIOS.format(n=n)
+
+
+def lotes_para_consultar(registro, limite=10):
+    """Lotes cuja situação ainda pode mudar no servidor: "recebido" (o celular não
+    aplicou) e "aplicado_com_conflito" (conflito ainda não resolvido). Mais novos primeiro."""
+    abertos = sorted([(d.get("hora") or "", i) for i, d in registro.aceitos.items()
+                      if d.get("situacao") in ("recebido", "aplicado_com_conflito")], reverse=True)
+    return [i for _hora, i in abertos[:limite]]
+
+
 def situacao_camada(resultado, registro, chave, hoje, aguardando=False):
     """(texto, estilo) da camada em "Enviar ao celular".
 
@@ -146,10 +169,11 @@ def situacao_camada(resultado, registro, chave, hoje, aguardando=False):
                 ultimo = dados
     n, a, d = resultado.contagem()
     if not (n or a or d):
+        conflitos = conflitos_pendentes(registro, chave)
+        if conflitos:
+            return texto_conflitos(conflitos), ESTILO_CONFLITO
         if ultimo is None:
             return textos.SIT_SEM_MUDANCA, ESTILO_NAO
-        if int(ultimo.get("conflitos") or 0) > 0:
-            return textos.SIT_CONFLITO.format(n=ultimo["conflitos"]), ESTILO_CONFLITO
         return textos.SIT_ENVIADO.format(hora=quando(ultimo.get("hora"), hoje)), ESTILO_OK
     texto_resumo = resumo(n, a, d)
     if aguardando:

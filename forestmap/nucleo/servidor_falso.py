@@ -266,6 +266,14 @@ class ServidorFalso(object):
         self.lotes[id_lote] = lote
         return _ok(self._situacao(lote), 202)
 
+    def resolver_conflitos(self, id_lote=None):
+        """A pessoa resolveu no app os conflitos (de um lote ou de todos): o lote fica
+        "aplicado" com 0 conflitos e o aviso some no plugin (P1c O-2)."""
+        for lote in self.lotes.values():
+            if lote["situacao"] == "aplicado_com_conflito" and id_lote in (None, lote["id_lote"]):
+                lote["situacao"] = "aplicado"
+                lote["conflitos"] = 0
+
     def aplicar_todos(self):
         """O que o celular faria ao sincronizar (só marca a situação)."""
         for lote in self.lotes.values():

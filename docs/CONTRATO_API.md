@@ -167,6 +167,11 @@ Corpo: um LOTE (seção 5). Respostas:
 `situacao` ∈ `recebido | aplicado | aplicado_com_conflito | recusado`.
 `motivo` só em `recusado` (texto para a pessoa). Lote recusado fica guardado
 no servidor e aparece no painel (F25).
+`conflitos` = conflitos AINDA ABERTOS no app (P1c, decisão O-2): quando a
+pessoa resolve no app, o mesmo lote passa a `situacao: "aplicado"` com
+`conflitos: 0`. O plugin volta a perguntar pelos lotes `recebido` e
+`aplicado_com_conflito` e mostra "N conflito(s) para resolver no app"
+somando todos os lotes da camada, até zerar.
 
 ## 5. Formato do LOTE (`versao_formato = 1`)
 

@@ -171,6 +171,7 @@ class PainelForestMap(QDockWidget):
         self.chk_conflito = QCheckBox("Próximo envio volta com 1 conflito")
         lin.addWidget(self.chk_conflito)
         lin.addWidget(_botao("Simular celular sincronizando", acao=self._demo_simular_celular))
+        lin.addWidget(_botao("Simular conflito resolvido no app", acao=self._demo_resolver_conflito))
         return barra
 
     def _montar_tela_a(self):
@@ -684,10 +685,8 @@ class PainelForestMap(QDockWidget):
         return linhas
 
     def _atualizar_situacao_lotes(self, registro):
-        """Pergunta ao servidor como ficaram os lotes ainda "recebido" (até 10)."""
-        recebidos = sorted([(d.get("hora") or "", i) for i, d in registro.aceitos.items()
-                            if d.get("situacao") == "recebido"], reverse=True)[:10]
-        for _hora, id_lote in recebidos:
+        """Pergunta ao servidor como ficaram os lotes ainda abertos (até 10)."""
+        for id_lote in painel_estado.lotes_para_consultar(registro):
             try:
                 s = self.cliente.situacao_lote(id_lote)
             except (ErroRede, ErroServidor):
@@ -801,6 +800,14 @@ class PainelForestMap(QDockWidget):
             "assinatura_fim": fim.isoformat() if estado != "liberado" else None,
             "baixar_ate": (fim + datetime.timedelta(days=90)).isoformat() if estado != "liberado" else None})
         self.atualizar_tela()
+
+    def _demo_resolver_conflito(self):
+        if not self.demo or self.servidor_demo is None:
+            return
+        self.servidor_demo.resolver_conflitos()
+        self._mensagem("Demonstração: a pessoa resolveu os conflitos no app.")
+        if self.cliente.conectado():
+            self.atualizar_tela()
 
     def _demo_simular_celular(self):
         if not self.demo or self.servidor_demo is None:

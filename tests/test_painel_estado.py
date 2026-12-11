@@ -83,7 +83,7 @@ def test_situacao_depois_do_envio():
     assert texto == "Não enviado · tentar de novo"
     reg.aceitos["L1"]["conflitos"] = 1
     texto, estilo = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
-    assert texto == "Conflito em 1 · as duas versões estão no app" and estilo == pe.ESTILO_CONFLITO
+    assert texto == "1 conflito para resolver no app" and estilo == pe.ESTILO_CONFLITO  # P1c O-2
 
 
 def test_situacao_f09_sem_identidade():
@@ -169,3 +169,34 @@ def test_marcacao_inicial_das_camadas():
     assert m(True, protegida, "demo-fazenda", "demo-fazenda") == (False, False)
     assert m(False, com_mudanca, "demo-fazenda", "demo-fazenda") == (False, False)  # envio desligado (E)
     assert m(True, None, None, None) == (False, False)
+
+
+def test_conflito_continua_depois_de_atualizar_e_some_quando_resolvido(tmp_path):
+    """P1c O-2: o aviso fica enquanto o conflito existir no app (inclusive depois de
+    Atualizar) e some quando o servidor disser que foi resolvido."""
+    from forestmap.nucleo.lote import limpar_apos_atualizar
+    srv = ServidorFalso()
+    cli = Cliente(srv, CofreMemoria(), "0.1.0", "3.40")
+    cli.conectar_por_codigo(srv.gerar_codigo_reserva(), "PC")
+    corpo = {"versao_formato": 1, "id_lote": "L-conf", "destino": {"projeto_id": "demo-fazenda"},
+             "camadas": [{"fm_layer_id": "pontos", "mudancas": []}]}
+    reg = RegistroEnvio(aceitos={
+        "L-velho": {"hora": "2026-12-11T09:00:00", "camadas": ["k"], "conflitos": 0, "situacao": "aplicado"},
+        "L-conf": {"hora": "2026-12-11T10:00:00", "camadas": ["k"], "conflitos": 2,
+                   "situacao": "aplicado_com_conflito"},
+        "L-depois": {"hora": "2026-12-11T11:00:00", "camadas": ["k"], "conflitos": 0, "situacao": "aplicado"}})
+    est = EstadoCamada()
+    limpar_apos_atualizar(est, ["L-velho", "L-conf", "L-depois"])       # depois de Atualizar
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
+    assert texto == "2 conflitos para resolver no app" and estilo == pe.ESTILO_CONFLITO  # lote novo não esconde
+    assert pe.lotes_para_consultar(reg) == ["L-conf"]
+    srv.lotes["L-conf"] = {"id_lote": "L-conf", "situacao": "aplicado_com_conflito", "ordem": 1, "conflitos": 2,
+                           "corpo": corpo}
+    srv.resolver_conflitos()
+    s = cli.situacao_lote("L-conf")
+    assert s["situacao"] == "aplicado" and s["conflitos"] == 0
+    reg.aceitos["L-conf"].update(situacao=s["situacao"], conflitos=s["conflitos"])
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
+    assert texto == "✓ Enviado · na sua conta · hoje 11:00" and estilo == pe.ESTILO_OK
+    assert pe.lotes_para_consultar(reg) == []
+    assert pe.texto_conflitos(1) == "1 conflito para resolver no app"
