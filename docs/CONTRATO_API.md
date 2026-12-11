@@ -147,6 +147,11 @@ O plugin manda `If-None-Match: "<hash da cópia-base>"` → 304 se não mudou.
   **A confirmar na P2.**
 - `fm_layer_id` por camada (id permanente da camada no app), na mesma
   tabela `fm_camadas`. Reserva enquanto não existir: o nome da tabela.
+- **Chave `fid INTEGER PRIMARY KEY AUTOINCREMENT`** em toda tabela de feições,
+  sem fid repetido (P1d). O QGIS, ao colar ou criar feição, deixa o fid para
+  o arquivo gerar ("Autogerar"); com outra chave o colar falha com
+  "UNIQUE constraint failed". O `fid` é só local: a identidade é o `fm_id`
+  (cópia colada com `fm_id` repetido vira "criar" com `fm_id` novo, F08).
 
 ## 4. Lotes de mudanças (QGIS → conta)
 

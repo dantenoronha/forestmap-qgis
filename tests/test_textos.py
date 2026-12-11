@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""P1d — textos do painel com singular e plural de verdade."""
+import re
+
+from forestmap.nucleo import textos
+
+
+def test_botao_enviar_singular_e_plural():
+    assert textos.botao_enviar(1) == "Enviar mudanças de 1 camada"
+    assert textos.botao_enviar(2) == "Enviar mudanças de 2 camadas"
+    assert textos.botao_enviar(0) == "Enviar mudanças de 0 camadas"
+
+
+def test_feicoes_recusadas_singular_e_plural():
+    assert textos.feicoes_recusadas(1) == "1 feição não vai no envio:"
+    assert textos.feicoes_recusadas(3) == "3 feições não vão no envio:"
+
+
+def test_nenhum_texto_com_plural_entre_parenteses():
+    valores = [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)]
+    assert valores
+    assert [v for v in valores if re.search(r"\((s|es|ões|ns)\)", v)] == []

@@ -99,14 +99,16 @@ DESTINO_SEM_PROJETO = "Sem projeto"
 DESTINO_NOVO = "Projeto novo…"
 DESTINO_NOVO_NOME = "Nome do projeto novo:"
 RESUMO = "Resumo: {resumo}"
-BOTAO_ENVIAR = "Enviar mudanças de {n} camada(s)"
+BOTAO_ENVIAR_UMA = "Enviar mudanças de 1 camada"
+BOTAO_ENVIAR_VARIAS = "Enviar mudanças de {n} camadas"
 NOTA_LIXEIRA = ("Apagadas vão para a lixeira do app (30 dias). Nada é substituído "
                 "sem guardar a versão anterior.")
 CONFIRMAR_ENVIO = "Enviar agora?\n\n{resumo}"
 ENVIO_OK = "Enviado. As mudanças já estão na sua conta e aparecem no celular quando ele sincronizar."
 ENVIO_FALHOU_REDE = ("Sem conexão com o ForestMap. As mudanças ficam guardadas como "
                      "\"não enviado\" e vão com o mesmo código na próxima tentativa.")
-FEICOES_RECUSADAS = "{n} feição(ões) não vão no envio:"
+FEICOES_RECUSADAS_UMA = "1 feição não vai no envio:"
+FEICOES_RECUSADAS_VARIAS = "{n} feições não vão no envio:"
 
 NOVAS = ("nova", "novas")
 ALTERADAS = ("alterada", "alteradas")
@@ -148,3 +150,12 @@ DEMO_DESLIGADO = "Modo demonstração desligado."
 DEMO_ALTERNAR = "O modo demonstração vai ligar/desligar quando esta janela fechar."
 DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
 DEMO_ESTADO = "Estado da conta (demonstração):"
+
+
+def botao_enviar(n):
+    """P1d: singular e plural de verdade (nada de "camada(s)")."""
+    return BOTAO_ENVIAR_UMA if n == 1 else BOTAO_ENVIAR_VARIAS.format(n=n)
+
+
+def feicoes_recusadas(n):
+    return FEICOES_RECUSADAS_UMA if n == 1 else FEICOES_RECUSADAS_VARIAS.format(n=n)

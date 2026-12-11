@@ -100,3 +100,11 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     oficial; `ferramentas/gerar_repositorio.py` gera um repositório próprio
     (plugins.xml + zip) para testadores. Endereço proposto
     `https://forestmapgeo.com.br/qgis/` (dono decide).
+28. **(P1d) Barra vermelha "UNIQUE constraint failed: pontos.fid":** veio do
+    SCRIPT de teste da P1b (copiou a feição com `QgsFeature(orig)`, levando o
+    fid), às 09:34:50 do dia 11/12 — não do plugin. Pelos caminhos do usuário
+    (Copiar/Colar/Adicionar feição/Salvar do próprio QGIS) o fid vai como
+    "Autogerar" e grava sem erro. Nenhum código mudou por isso; ficou a regra
+    do fid AUTOINCREMENT no contrato do .gpkg (P2) e um teste no arquivo gerado.
+29. **(P1d) Plural de verdade:** "Enviar mudanças de 1 camada / de N camadas",
+    "1 feição não vai / N feições não vão"; nenhum texto com "(s)".

@@ -146,3 +146,21 @@ def test_cabecalho_de_geometria_gpkg():
 def test_arquivo_inexistente():
     with pytest.raises(IOError):
         gpkg.listar_camadas("nao_existe_123.gpkg")
+
+
+def test_gpkg_do_exemplo_tem_fid_autoincremento(tmp_path):
+    """P1d: o QGIS cola/cria feição deixando o fid para o arquivo gerar; o .gpkg
+    (do exemplo e, na P2, do app) precisa de fid INTEGER PRIMARY KEY AUTOINCREMENT."""
+    from forestmap.nucleo import exemplo
+    from forestmap.nucleo.servidor_falso import ServidorFalso
+    exemplo.preparar(ServidorFalso(), str(tmp_path))
+    con = sqlite3.connect(str(tmp_path / "demo-fazenda.gpkg"))
+    try:
+        for tabela in ("pontos", "trilhas", "areas", "parcelas", "arvores"):
+            sql = con.execute("SELECT sql FROM sqlite_master WHERE name = ?", (tabela,)).fetchone()[0]
+            assert "fid INTEGER PRIMARY KEY AUTOINCREMENT" in sql
+            con.execute('INSERT INTO "%s" (fm_id) VALUES (?)' % tabela, ("novo",))  # nosec B608
+            repetidos = con.execute('SELECT fid FROM "%s" GROUP BY fid HAVING COUNT(*) > 1' % tabela)  # nosec B608
+            assert repetidos.fetchall() == []
+    finally:
+        con.close()

@@ -319,7 +319,7 @@ class PainelForestMap(QDockWidget):
         c.addLayout(linha)
         self.lbl_resumo = _rotulo("", "fmSuave")
         c.addWidget(self.lbl_resumo)
-        self.btn_enviar = _botao(textos.BOTAO_ENVIAR.format(n=0), "fmPrimario", self.enviar)
+        self.btn_enviar = _botao(textos.botao_enviar(0), "fmPrimario", self.enviar)
         c.addWidget(self.btn_enviar)
         c.addWidget(_rotulo(textos.NOTA_LIXEIRA, "fmRodape"))
         return aba
@@ -736,7 +736,7 @@ class PainelForestMap(QDockWidget):
             situacao.setProperty("estilo", tipo)
             c.addWidget(situacao)
             if r.recusas:
-                c.addWidget(_rotulo(textos.FEICOES_RECUSADAS.format(n=len(r.recusas)) + " "
+                c.addWidget(_rotulo(textos.feicoes_recusadas(len(r.recusas)) + " "
                                     + "; ".join(x.texto() for x in r.recusas[:5]), "fmSuave"))
             linha["checkbox"] = chk
             self._linhas.append(linha)
@@ -750,7 +750,7 @@ class PainelForestMap(QDockWidget):
     def _atualizar_resumo(self, *_):
         marcadas = self._marcadas()
         self.lbl_resumo.setText(textos.RESUMO.format(resumo=resumo_de([m["resultado"] for m in marcadas])))
-        self.btn_enviar.setText(textos.BOTAO_ENVIAR.format(n=len(marcadas)))
+        self.btn_enviar.setText(textos.botao_enviar(len(marcadas)))
         self.btn_enviar.setEnabled(bool(marcadas) and bool(self.tela and self.tela.envio_ligado))
 
     def enviar(self):
@@ -760,7 +760,7 @@ class PainelForestMap(QDockWidget):
         texto = resumo_de([m["resultado"] for m in marcadas])
         recusas = [x.texto() for m in marcadas for x in m["resultado"].recusas]
         if recusas:
-            texto += "\n\n" + textos.FEICOES_RECUSADAS.format(n=len(recusas)) + "\n" + "\n".join(recusas[:10])
+            texto += "\n\n" + textos.feicoes_recusadas(len(recusas)) + "\n" + "\n".join(recusas[:10])
         sim = enum(QMessageBox, "StandardButton", "Yes")
         nao = enum(QMessageBox, "StandardButton", "No")
         if QMessageBox.question(self, textos.NOME, textos.CONFIRMAR_ENVIO.format(resumo=texto), sim | nao,
