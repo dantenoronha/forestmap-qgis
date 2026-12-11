@@ -1,0 +1,112 @@
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""Parte C4 — cópia-base e leitura/gravação de GeoPackage em Python puro."""
+import os
+import sqlite3
+import struct
+
+import pytest
+
+from ajuda import area, linha, ponto
+from forestmap.nucleo import gpkg
+from forestmap.nucleo.copia_base import CopiaBase, ErroIntegridade, nome_seguro, sha256_de_bytes
+
+
+def test_gravar_base_e_manifesto(tmp_path):
+    cb = CopiaBase(str(tmp_path))
+    dados = b"conteudo do gpkg"
+    m = cb.gravar_base("p1", dados, "Fazenda Exemplo", sha256_de_bytes(dados), "2026-12-11T10:00:00Z")
+    assert m["hash"] == sha256_de_bytes(dados)
+    assert cb.ler_manifesto("p1")["nome"] == "Fazenda Exemplo"
+    assert cb.base_valida("p1")
+    assert not cb.precisa_baixar("p1", m["hash"])
+    assert cb.precisa_baixar("p1", "outrohash")
+    assert cb.precisa_baixar("p2", m["hash"])
+    assert not os.path.exists(cb.caminho_base("p1") + ".parcial")
+
+
+def test_hash_que_nao_bate_nao_grava(tmp_path):
+    cb = CopiaBase(str(tmp_path))
+    with pytest.raises(ErroIntegridade):
+        cb.gravar_base("p1", b"abc", "X", "0" * 64)
+    assert not os.path.exists(cb.caminho_base("p1"))
+
+
+def test_base_corrompida_precisa_baixar(tmp_path):
+    cb = CopiaBase(str(tmp_path))
+    m = cb.gravar_base("p1", b"abc", "X")
+    with open(cb.caminho_base("p1"), "ab") as f:
+        f.write(b"!")
+    assert not cb.base_valida("p1")
+    assert cb.precisa_baixar("p1", m["hash"])
+
+
+def test_copia_de_trabalho_e_envio(tmp_path):
+    cb = CopiaBase(str(tmp_path))
+    cb.gravar_base("p1", b"abc", "X")
+    caminho = cb.criar_copia_trabalho("p1", "Fazenda Exemplo")
+    assert caminho.endswith("Fazenda Exemplo.gpkg")
+    with open(caminho, "rb") as f:
+        assert f.read() == b"abc"
+    assert cb.ler_envio("p1") == {}
+    cb.gravar_envio("p1", {"camadas": {"x": {"modo": "nova"}}})
+    assert cb.ler_envio("p1")["camadas"]["x"]["modo"] == "nova"
+
+
+def test_nome_seguro_nao_sai_da_pasta(tmp_path):
+    for perigoso in ("../../etc", "..\\..\\Windows", "a/b", "C:\\x", "", "...", "con?*"):
+        nome = nome_seguro(perigoso)
+        assert "/" not in nome and "\\" not in nome and ".." not in nome and ":" not in nome
+        assert nome
+    cb = CopiaBase(str(tmp_path))
+    assert os.path.dirname(cb.pasta("../../fora")) == os.path.join(str(tmp_path), "projetos")
+
+
+# ---- GeoPackage ---------------------------------------------------------------
+def _exemplo(caminho):
+    gpkg.gravar_gpkg(caminho, [
+        {"tabela": "pontos", "nome": "Pontos", "tipo": "POINT", "qml": gpkg.QML_PONTO,
+         "feicoes": [{"geom": ponto(-55.47, -11.86), "fm_id": "a", "fm_rev": 2,
+                      "atributos": {"nome": "Nascente"}}]},
+        {"tabela": "areas", "nome": "Áreas", "tipo": "POLYGON", "qml": gpkg.QML_AREA,
+         "feicoes": [{"geom": area(-55.4, -11.8), "atributos": {}}]},
+        {"tabela": "trilhas", "nome": "Trilhas", "tipo": "LINESTRING", "qml": gpkg.QML_LINHA,
+         "protegida": True,
+         "feicoes": [{"geom": linha((-55.4, -11.8), (-55.41, -11.81)), "atributos": {}}]},
+    ])
+
+
+def test_gravar_e_listar_camadas(tmp_path):
+    caminho = str(tmp_path / "exemplo.gpkg")
+    _exemplo(caminho)
+    camadas = dict((c["tabela"], c) for c in gpkg.listar_camadas(caminho))
+    assert set(camadas) == {"pontos", "areas", "trilhas"}
+    assert camadas["pontos"]["tipo_geom"] == "Point"
+    assert camadas["areas"]["nome"] == "Áreas"
+    assert camadas["pontos"]["tem_fm_id"] and camadas["pontos"]["srs_id"] == 4674
+    assert camadas["trilhas"]["protegida"] and not camadas["areas"]["protegida"]
+
+
+def test_sem_tabela_de_marcas_usa_o_nome(tmp_path):
+    caminho = str(tmp_path / "exemplo.gpkg")
+    _exemplo(caminho)
+    con = sqlite3.connect(caminho)
+    con.execute("DROP TABLE fm_camadas")
+    con.commit()
+    con.close()
+    camadas = dict((c["tabela"], c) for c in gpkg.listar_camadas(caminho))
+    assert camadas["trilhas"]["protegida"] and not camadas["pontos"]["protegida"]
+    assert camadas["pontos"]["fm_layer_id"] == "pontos"
+
+
+def test_cabecalho_de_geometria_gpkg():
+    blob = gpkg.geometria_gpkg(ponto(-55.5, -11.5))
+    assert blob[:2] == b"GP"
+    versao, flags, srs = struct.unpack("<BBi", blob[2:8])
+    assert (versao, flags, srs) == (0, 1, 4674)
+    ordem, tipo, x, y = struct.unpack("<BIdd", blob[8:])
+    assert (ordem, tipo, x, y) == (1, 1, -55.5, -11.5)
+
+
+def test_arquivo_inexistente():
+    with pytest.raises(IOError):
+        gpkg.listar_camadas("nao_existe_123.gpkg")
