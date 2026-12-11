@@ -62,3 +62,15 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 19. **Python puro no núcleo** testado com pytest; a ponte QGIS e a interface
     NÃO rodaram nesta fase (regra P-4: não abrir o QGIS). Ficam para o
     checklist do dono/Dante.
+20. **(P1b) Ordem das camadas no grupo:** pontos, depois linhas, por último
+    polígonos; dentro do mesmo tipo, a evidência de campo (protegida) por
+    cima. Assim a área preenchida não cobre ponto, trilha nem o contorno
+    fino da parcela.
+21. **(P1b) Cópia-base com o hash no nome** (`base-<hash16>.gpkg`, nome
+    guardado no manifesto). No Windows o QGIS segura o .gpkg lido por
+    alguns segundos e um arquivo aberto não pode ser substituído; com nome
+    novo a troca nunca depende disso. As bases velhas são apagadas quando
+    soltas. O estado do envio só é limpo DEPOIS que a base nova entrou.
+22. **(P1b) Painel claro também em tema escuro do QGIS:** lista, busca,
+    caixas de marcar e combos com fundo branco e texto escuro, como o resto
+    do painel.
