@@ -183,3 +183,25 @@ def test_409_tambem_registra_e_limpar_apos_atualizar():
 def test_registro_vai_e_volta_em_dict():
     reg = RegistroEnvio({"h": {"id_lote": "L", "criado_em": AGORA}}, {"L0": {"ordem": 1}})
     assert RegistroEnvio.de_dict(json.loads(json.dumps(reg.para_dict()))).para_dict() == reg.para_dict()
+
+
+def test_p1d_copia_colada_depois_de_enviada_fica_enviada():
+    """P1d (achado no QGIS): a cópia colada leva o fm_id da original. O 1º envio manda
+    "criar" com id novo; na comparação seguinte ela tem de casar com esse id lembrado —
+    antes virava "criar" de novo + "apagar" do mesmo id e nunca ficava "Enviado"."""
+    est, ids, reg = EstadoCamada(), Contador(), RegistroEnvio()
+    colada = F(16, ponto(-55.30, -11.70), fm_id="b", rev=1, nome="Porteira", descricao=None)
+    atuais = copia(base_pontos()) + [colada]
+    r1 = comparar(info_pontos(), base_pontos(), atuais, est, ids)
+    assert [(m.op, m.fm_id) for m in r1.mudancas] == [("criar", "id-1")]
+    lotes = montar_lotes([r1], DESTINO, "PC", reg, AGORA, novo_id=Contador("L"))
+    registrar_aceite(lotes[0], {"camada-pontos": est}, reg, {"situacao": "recebido", "ordem": 1}, AGORA)
+    r2 = comparar(info_pontos(), base_pontos(), atuais, est, ids)
+    assert r2.mudancas == [] and r2.contagem() == (0, 0, 0)
+    colada.geom = ponto(-55.31, -11.70)                     # mexeu de novo na cópia
+    r3 = comparar(info_pontos(), base_pontos(), atuais, est, ids)
+    assert [(m.op, m.fm_id) for m in r3.mudancas] == [("alterar", "id-1")]
+    assert r3.mudancas[0].fid == 16
+    atuais.remove(colada)                                    # apagou a cópia
+    r4 = comparar(info_pontos(), base_pontos(), atuais, est, ids)
+    assert [(m.op, m.fm_id) for m in r4.mudancas] == [("apagar", "id-1")]

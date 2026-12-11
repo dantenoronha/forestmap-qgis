@@ -282,6 +282,7 @@ def comparar(info, base, atuais, estado, novo_id=novo_uuid):
     # 1) identidade de cada feição atual
     candidatas = {}     # fm_id -> [feições]
     novas = []          # (feição, fm_id ou None)
+    sobra = []          # fm_id da coluna não serve (desconhecido ou repetido): tenta o id lembrado
     for f in sorted(atuais, key=lambda x: _chave_fid(x.fid)):
         fm_id = f.fm_id if usa_coluna else None
         if fm_id:
@@ -290,7 +291,7 @@ def comparar(info, base, atuais, estado, novo_id=novo_uuid):
                 candidatas.setdefault(fm_id, []).append(f)
             else:
                 resultado.avisos.append(textos.AVISO_ID_DESCONHECIDO.format(fid=f.fid))
-                novas.append(f)
+                sobra.append(f)
             continue
         local = estado.ids_locais.get(str(f.fid))
         if local and local in refs and not refs[local].apagada:
@@ -311,7 +312,18 @@ def comparar(info, base, atuais, estado, novo_id=novo_uuid):
         for g in grupo:
             if g is not fica:
                 resultado.avisos.append(textos.AVISO_ID_REPETIDO.format(fid=g.fid))
-                novas.append(g)
+                sobra.append(g)
+
+    # 2b) P1d: a cópia colada que já foi enviada como "criar" tem um id lembrado
+    # (ids_locais) que está na referência: casa com ele, senão viraria "criar" de
+    # novo + "apagar" do mesmo id a cada comparação.
+    for g in sobra:
+        local = estado.ids_locais.get(str(g.fid))
+        if (local and local in refs and not refs[local].apagada
+                and local not in casadas and local not in candidatas):
+            casadas[local] = g
+        else:
+            novas.append(g)
 
     # 3) alteradas
     for fm_id, f in casadas.items():
