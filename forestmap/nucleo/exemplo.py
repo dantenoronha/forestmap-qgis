@@ -7,6 +7,7 @@ servidor falso, para ver todos os estados sem servidor de verdade.
 """
 import datetime
 import io
+import json
 import math
 import os
 import random  # só para desenhar o exemplo fictício (não é segurança)
@@ -107,11 +108,42 @@ def _ler_bytes(caminho):
         return f.read()
 
 
+ESTADO = "projetos.json"
+
+
+def _salvar_estado(servidor, pasta):
+    """O servidor da demonstração lembra os projetos entre um religar e outro."""
+    projetos = [dict((k, v) for k, v in p.items() if k != "hash") for p in servidor.projetos]
+    temporario = os.path.join(pasta, ESTADO + ".parcial")
+    with io.open(temporario, "w", encoding="utf-8") as f:
+        f.write(json.dumps(projetos, ensure_ascii=False, indent=1))
+    os.replace(temporario, os.path.join(pasta, ESTADO))
+
+
+def _carregar_estado(servidor, pasta):
+    """True se retomou o servidor guardado (projetos + .gpkg); False = montar do zero."""
+    try:
+        with io.open(os.path.join(pasta, ESTADO), "r", encoding="utf-8") as f:
+            projetos = json.load(f)
+        arquivos = [(p, _ler_bytes(os.path.join(pasta, p["id"] + ".gpkg"))) for p in projetos]
+    except (IOError, OSError, ValueError, KeyError, TypeError):
+        return False
+    if sorted(p["id"] for p, _ in arquivos) != sorted(x[0] for x in PROJETOS):
+        return False
+    for projeto, dados in arquivos:
+        servidor.adicionar_projeto(projeto, dados)
+    return True
+
+
 def preparar(servidor, pasta, hoje=None):
-    """Grava os .gpkg de exemplo em `pasta` e cadastra no servidor falso."""
+    """Grava os .gpkg de exemplo em `pasta` e cadastra no servidor falso.
+    P1c O-3: se a pasta já tem o servidor guardado (religou o plugin), retoma ele."""
     hoje = hoje or datetime.date.today()
     if not os.path.isdir(pasta):
         os.makedirs(pasta)
+    if _carregar_estado(servidor, pasta):
+        servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
+        return
     for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
         caminho = os.path.join(pasta, pid + ".gpkg")
         gpkg.gravar_gpkg(caminho, camadas_exemplo(semente, np_, nt, na, npa, nar, dx))
@@ -122,6 +154,7 @@ def preparar(servidor, pasta, hoje=None):
             "contagens": {"pontos": np_, "trilhas": nt, "areas": na, "parcelas": npa, "arvores": nar},
         }, _ler_bytes(caminho))
     servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
+    _salvar_estado(servidor, pasta)
 
 
 def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
@@ -138,3 +171,4 @@ def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
         if agora_iso:
             projeto["atualizado_em"] = agora_iso
         servidor.adicionar_projeto(projeto, _ler_bytes(caminho))
+    _salvar_estado(servidor, pasta)

@@ -200,3 +200,27 @@ def test_conflito_continua_depois_de_atualizar_e_some_quando_resolvido(tmp_path)
     assert texto == "✓ Enviado · na sua conta · hoje 11:00" and estilo == pe.ESTILO_OK
     assert pe.lotes_para_consultar(reg) == []
     assert pe.texto_conflitos(1) == "1 conflito para resolver no app"
+
+
+def test_demonstracao_lembra_o_servidor_depois_de_sincronizar_e_religar(tmp_path):
+    """P1c O-3 (achado no QGIS): depois de "Simular celular sincronizando" e Atualizar,
+    religar o plugin refazia o servidor do zero (14 pontos) e o cartão dizia "mudou"
+    contra a cópia-base de 15. O servidor da demonstração guarda o estado na pasta."""
+    from forestmap.nucleo.copia_base import CopiaBase
+    pasta = str(tmp_path / "servidor")
+    srv1 = ServidorFalso()
+    exemplo.preparar(srv1, pasta, HOJE)
+    exemplo.simular_celular(srv1, pasta, agora_iso="2026-12-11T10:00:00")
+    p1 = [x for x in srv1.projetos if x["id"] == "demo-fazenda"][0]
+    cli = Cliente(srv1, CofreMemoria(), "0.1.0", "3.40")
+    cli.conectar_por_codigo(srv1.gerar_codigo_reserva(), "PC")
+    dados, etag = cli.baixar_gpkg("demo-fazenda")
+    local = CopiaBase(str(tmp_path / "perfil"))
+    local.gravar_base("demo-fazenda", dados, "Fazenda Exemplo", etag)
+    srv2 = ServidorFalso()                                         # religou o plugin
+    exemplo.preparar(srv2, pasta, HOJE + datetime.timedelta(days=1))
+    p2 = [x for x in srv2.projetos if x["id"] == "demo-fazenda"][0]
+    assert p2["hash"] == p1["hash"] and p2["contagens"]["pontos"] == 15
+    assert p2["atualizado_em"] == "2026-12-11T10:00:00"
+    assert not pe.mudou(p2, local.ler_manifesto("demo-fazenda"))
+    assert [x["id"] for x in srv2.projetos] == [x["id"] for x in srv1.projetos]
