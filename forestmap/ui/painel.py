@@ -1,9 +1,81 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
-"""Painel ForestMap (esqueleto da Parte A; as telas completas vêm na Parte F)."""
-from qgis.PyQt.QtWidgets import QDockWidget, QLabel, QVBoxLayout, QWidget
+"""F — Painel ForestMap (dock à direita), igual ao mockup aprovado.
 
-from ..nucleo import textos
+Telas: A (primeira vez), aguardando o navegador, C (sem assinatura) e a
+principal com as abas "Meus projetos" e "Enviar ao celular" (com a faixa E
+quando a assinatura terminou). Toda decisão de acesso vem do servidor (D1).
+"""
+import datetime
+import os
+import platform
+
+from qgis.core import Qgis, QgsApplication, QgsMessageLog
+from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
+from qgis.PyQt.QtGui import QDesktopServices, QPixmap
+from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout, QInputDialog,
+                                 QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
+                                 QTabWidget, QVBoxLayout, QWidget)
+
+from ..nucleo import exemplo, painel_estado, pkce, textos
+from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, LimiteExcedido,
+                              SemAcesso, SemConexao, enviar_mudancas)
+from ..nucleo.comparar import EstadoCamada, comparar
+from ..nucleo.copia_base import CopiaBase, ErroIntegridade
+from ..nucleo.lote import RegistroEnvio, limpar_apos_atualizar, resumo_de
+from ..nucleo.registro import limpar
+from ..nucleo.servidor_falso import ServidorFalso
+from ..nucleo.versao import VERSAO
+from ..qgis_ponte import camadas as ponte
+from ..qgis_ponte.compat import enum, texto_versao_qgis
+from . import estilo
+
+PASTA_PLUGIN = os.path.dirname(os.path.dirname(__file__))
+URL_SITE_PERMITIDA = "https://forestmapgeo.com.br/"
+
+
+def _agora_iso():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _agora_local_iso():
+    return datetime.datetime.now().replace(microsecond=0).isoformat()
+
+
+def _rotulo(texto="", nome=None, quebra=True):
+    r = QLabel(texto)
+    if nome:
+        r.setObjectName(nome)
+    r.setWordWrap(quebra)
+    return r
+
+
+def _botao(texto, nome="fmSecundario", acao=None):
+    b = QPushButton(texto)
+    b.setObjectName(nome)
+    cursor = enum(Qt, "CursorShape", "PointingHandCursor")
+    b.setCursor(cursor)
+    if acao is not None:
+        b.clicked.connect(acao)
+    return b
+
+
+def _limpar_layout(layout):
+    while layout.count():
+        item = layout.takeAt(0)
+        w = item.widget()
+        if w is not None:
+            w.deleteLater()
+        elif item.layout() is not None:
+            _limpar_layout(item.layout())
+
+
+def _icone(tamanho):
+    r = QLabel()
+    pix = QPixmap(os.path.join(PASTA_PLUGIN, "icon.png"))
+    suave = enum(Qt, "TransformationMode", "SmoothTransformation")
+    r.setPixmap(pix.scaled(tamanho, tamanho, enum(Qt, "AspectRatioMode", "KeepAspectRatio"), suave))
+    return r
 
 
 class PainelForestMap(QDockWidget):
@@ -11,14 +83,706 @@ class PainelForestMap(QDockWidget):
         QDockWidget.__init__(self, textos.NOME, pai)
         self.iface = iface
         self.setObjectName("ForestMapPainel")
-        corpo = QWidget()
-        caixa = QVBoxLayout(corpo)
-        caixa.addWidget(QLabel(textos.A_TITULO))
-        caixa.addStretch(1)
-        self.setWidget(corpo)
+        self.demo = os.environ.get("FORESTMAP_DEMO") == "1"
+        self._retorno = None
+        self._verificador = None
+        self._falhou = set()
+        self.conta = None
+        self.tela = None
+        self.projetos = []
+        self._linhas = []
+        self._destino_novo = None
+        self._montar_servicos()
+        self._montar_interface()
+        QTimer.singleShot(0, self.atualizar_tela)
+
+    # ======================================================================
+    # serviços
+    # ======================================================================
+    def _montar_servicos(self):
+        perfil = QgsApplication.qgisSettingsDirPath()
+        self.computador = (platform.node() or "computador")[:60]
+        if self.demo:
+            self.servidor_demo = ServidorFalso()
+            pasta = os.path.join(perfil, "forestmap_demo")
+            self._pasta_demo_servidor = os.path.join(pasta, "servidor")
+            exemplo.preparar(self.servidor_demo, self._pasta_demo_servidor)
+            transporte, cofre, raiz = self.servidor_demo, CofreMemoria(), os.path.join(pasta, "perfil")
+        else:
+            from ..qgis_ponte.cofre_qgis import CofreQgis
+            from ..qgis_ponte.rede_qgis import BASE_PADRAO, TransporteQgis
+            self.servidor_demo = None
+            base = QSettings().value("forestmap/base_url", BASE_PADRAO) or BASE_PADRAO
+            transporte, cofre, raiz = TransporteQgis(base), CofreQgis(), os.path.join(perfil, "forestmap")
+        self.cliente = Cliente(transporte, cofre, VERSAO, texto_versao_qgis())
+        self.copia = CopiaBase(raiz)
 
     def alternar_demonstracao(self):
-        pass
+        self._cancelar_retorno()
+        self.demo = not self.demo
+        self._montar_servicos()
+        self.barra_demo.setVisible(self.demo)
+        self._mensagem(textos.DEMO_LIGADO if self.demo else textos.DEMO_DESLIGADO)
+        self.atualizar_tela()
 
     def encerrar(self):
-        pass
+        self._cancelar_retorno()
+
+    # ======================================================================
+    # interface
+    # ======================================================================
+    def _montar_interface(self):
+        corpo = QWidget()
+        corpo.setObjectName("fmCorpo")
+        corpo.setStyleSheet(estilo.FOLHA)
+        caixa = QVBoxLayout(corpo)
+        caixa.setContentsMargins(8, 8, 8, 8)
+
+        self.barra_demo = self._montar_barra_demo()
+        self.barra_demo.setVisible(self.demo)
+        caixa.addWidget(self.barra_demo)
+        self.aviso = _rotulo("", "fmAviso")
+        self.aviso.hide()
+        caixa.addWidget(self.aviso)
+
+        self.pilha = QStackedWidget()
+        self.pg_a = self._montar_tela_a()
+        self.pg_aguardando = self._montar_tela_aguardando()
+        self.pg_c = self._montar_tela_c()
+        self.pg_principal = self._montar_tela_principal()
+        for pg in (self.pg_a, self.pg_aguardando, self.pg_c, self.pg_principal):
+            self.pilha.addWidget(pg)
+        caixa.addWidget(self.pilha, 1)
+        self.setWidget(corpo)
+        self.setMinimumWidth(300)
+
+    def _montar_barra_demo(self):
+        barra = QFrame()
+        lin = QVBoxLayout(barra)
+        lin.setContentsMargins(0, 0, 0, 4)
+        lin.addWidget(_rotulo(textos.DEMO_FAIXA, "fmDemo"))
+        linha = QHBoxLayout()
+        linha.addWidget(_rotulo(textos.DEMO_ESTADO, "fmSuave", quebra=False))
+        self.combo_demo = QComboBox()
+        self.combo_demo.addItems(["liberado", "soBaixar", "fechado"])
+        self.combo_demo.currentIndexChanged.connect(self._demo_mudou_estado)
+        linha.addWidget(self.combo_demo, 1)
+        lin.addLayout(linha)
+        self.chk_conflito = QCheckBox("Próximo envio volta com 1 conflito")
+        lin.addWidget(self.chk_conflito)
+        lin.addWidget(_botao("Simular celular sincronizando", acao=self._demo_simular_celular))
+        return barra
+
+    def _montar_tela_a(self):
+        pg = QWidget()
+        c = QVBoxLayout(pg)
+        centro = enum(Qt, "AlignmentFlag", "AlignHCenter")
+        icone = _icone(56)
+        c.addSpacing(16)
+        c.addWidget(icone, 0, centro)
+        titulo = _rotulo(textos.A_TITULO, "fmTitulo")
+        titulo.setAlignment(enum(Qt, "AlignmentFlag", "AlignCenter"))
+        c.addWidget(titulo)
+        texto = _rotulo(textos.A_TEXTO)
+        texto.setAlignment(enum(Qt, "AlignmentFlag", "AlignCenter"))
+        c.addWidget(texto)
+        c.addWidget(_botao(textos.A_BOTAO, "fmPrimario", self.conectar))
+        c.addWidget(_botao(textos.A_LINK_CODIGO, "fmLink", self.usar_codigo), 0, centro)
+        self.nota_cofre = _rotulo(textos.A_COFRE, "fmSuave")
+        c.addWidget(self.nota_cofre)
+        c.addStretch(1)
+        c.addWidget(_rotulo(textos.A_RODAPE, "fmRodape"))
+        return pg
+
+    def _montar_tela_aguardando(self):
+        pg = QWidget()
+        c = QVBoxLayout(pg)
+        c.addSpacing(16)
+        c.addWidget(_rotulo(textos.AGUARDANDO_TITULO, "fmTitulo"))
+        c.addWidget(_rotulo(textos.AGUARDANDO_TEXTO))
+        c.addWidget(_botao(textos.AGUARDANDO_CANCELAR, acao=self._cancelar_conexao))
+        c.addWidget(_botao(textos.A_LINK_CODIGO, "fmLink", self.usar_codigo))
+        c.addStretch(1)
+        return pg
+
+    def _cabecalho(self):
+        caixa = QHBoxLayout()
+        caixa.addWidget(_icone(30))
+        textos_col = QVBoxLayout()
+        nome = _rotulo("", "fmNome")
+        email = _rotulo("", "fmSuave")
+        textos_col.addWidget(nome)
+        textos_col.addWidget(email)
+        caixa.addLayout(textos_col, 1)
+        pilula = _rotulo(textos.PILULA_ASSINANTE, "fmPilula", quebra=False)
+        caixa.addWidget(pilula)
+        return caixa, nome, email, pilula
+
+    def _montar_tela_c(self):
+        pg = QWidget()
+        c = QVBoxLayout(pg)
+        cab, self.c_nome, self.c_email, pilula = self._cabecalho()
+        pilula.hide()
+        c.addLayout(cab)
+        c.addSpacing(12)
+        c.addWidget(_rotulo(textos.C_TITULO, "fmTitulo"))
+        c.addWidget(_rotulo(textos.C_TEXTO1))
+        c.addWidget(_rotulo(textos.C_TEXTO2))
+        c.addWidget(_botao(textos.C_BOTAO_ASSINAR, "fmPrimario",
+                           lambda: QDesktopServices.openUrl(QUrl(textos.C_URL_ASSINAR))))
+        c.addWidget(_botao(textos.C_BOTAO_ATUALIZAR, acao=self.atualizar_tela))
+        c.addStretch(1)
+        self.c_rodape = _rotulo("", "fmRodape")
+        c.addWidget(self.c_rodape)
+        c.addWidget(_botao(textos.DESCONECTAR, "fmLink", self.desconectar))
+        return pg
+
+    def _montar_tela_principal(self):
+        pg = QWidget()
+        c = QVBoxLayout(pg)
+        c.setContentsMargins(0, 0, 0, 0)
+        cab, self.p_nome, self.p_email, self.p_pilula = self._cabecalho()
+        c.addLayout(cab)
+        self.faixa_e = _rotulo("", "fmFaixa")
+        self.faixa_e.hide()
+        c.addWidget(self.faixa_e)
+
+        self.abas = QTabWidget()
+        self.abas.addTab(self._montar_aba_projetos(), textos.ABA_PROJETOS)
+        self.abas.addTab(self._montar_aba_enviar(), textos.ABA_ENVIAR)
+        self.abas.currentChanged.connect(self._aba_mudou)
+        c.addWidget(self.abas, 1)
+
+        rodape = QHBoxLayout()
+        self.p_computador = _rotulo(textos.ESTE_COMPUTADOR.format(nome=self.computador), "fmRodape")
+        rodape.addWidget(self.p_computador, 1)
+        rodape.addWidget(_botao(textos.DESCONECTAR, "fmLink", self.desconectar))
+        c.addLayout(rodape)
+        return pg
+
+    def _montar_aba_projetos(self):
+        aba = QWidget()
+        c = QVBoxLayout(aba)
+        self.busca = QLineEdit()
+        self.busca.setPlaceholderText(textos.BUSCAR)
+        self.busca.textChanged.connect(self._desenhar_cartoes)
+        c.addWidget(self.busca)
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(enum(QFrame, "Shape", "NoFrame"))
+        dentro = QWidget()
+        self.lista_cartoes = QVBoxLayout(dentro)
+        self.lista_cartoes.setContentsMargins(0, 0, 0, 0)
+        rolagem.setWidget(dentro)
+        c.addWidget(rolagem, 1)
+        c.addWidget(_rotulo(textos.RODAPE_PROJETOS, "fmRodape"))
+        return aba
+
+    def _montar_aba_enviar(self):
+        aba = QWidget()
+        c = QVBoxLayout(aba)
+        topo = QHBoxLayout()
+        topo.addWidget(_rotulo(textos.ENVIAR_CAMADAS_ABERTAS, quebra=False), 1)
+        topo.addWidget(_botao(textos.BOTAO_ATUALIZAR, acao=self._calcular_envio))
+        c.addLayout(topo)
+        self.envio_desligado = _rotulo(textos.E_ENVIO_DESLIGADO, "fmFaixa")
+        self.envio_desligado.hide()
+        c.addWidget(self.envio_desligado)
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(enum(QFrame, "Shape", "NoFrame"))
+        dentro = QWidget()
+        self.lista_camadas = QVBoxLayout(dentro)
+        self.lista_camadas.setContentsMargins(0, 0, 0, 0)
+        rolagem.setWidget(dentro)
+        c.addWidget(rolagem, 1)
+        linha = QHBoxLayout()
+        linha.addWidget(_rotulo(textos.VAI_PARA, quebra=False))
+        self.combo_destino = QComboBox()
+        self.combo_destino.activated.connect(self._destino_escolhido)
+        linha.addWidget(self.combo_destino, 1)
+        c.addLayout(linha)
+        self.lbl_resumo = _rotulo("", "fmSuave")
+        c.addWidget(self.lbl_resumo)
+        self.btn_enviar = _botao(textos.BOTAO_ENVIAR.format(n=0), "fmPrimario", self.enviar)
+        c.addWidget(self.btn_enviar)
+        c.addWidget(_rotulo(textos.NOTA_LIXEIRA, "fmRodape"))
+        return aba
+
+    # ======================================================================
+    # mensagens e log
+    # ======================================================================
+    def _mensagem(self, texto, nivel="Info"):
+        try:
+            self.iface.messageBar().pushMessage(textos.NOME, texto, enum(Qgis, "MessageLevel", nivel), 6)
+        except Exception:  # pragma: no cover
+            pass
+        self._log(texto, nivel)
+
+    @staticmethod
+    def _log(texto, nivel="Info"):
+        QgsMessageLog.logMessage(limpar(texto), textos.NOME, enum(Qgis, "MessageLevel", nivel))
+
+    def _mostrar_aviso(self, texto):
+        self.aviso.setText(texto or "")
+        self.aviso.setVisible(bool(texto))
+
+    def _tratar_erro(self, erro):
+        """Erros do servidor viram tela ou aviso. Nunca mostra chave nem código."""
+        self._log("erro: %s %s" % (type(erro).__name__, getattr(erro, "dados", "")), "Warning")
+        if isinstance(erro, SemConexao):
+            self._mostrar_tela(painel_estado.TELA_A)
+            self._mostrar_aviso(textos.ERRO_SESSAO)
+        elif isinstance(erro, SemAcesso):
+            self._mostrar_aviso("")
+            self.atualizar_tela()
+        elif isinstance(erro, AtualizePlugin):
+            self._mostrar_aviso(textos.ERRO_ATUALIZAR_PLUGIN)
+        elif isinstance(erro, LimiteExcedido):
+            self._mostrar_aviso(textos.ERRO_LIMITE)
+        elif isinstance(erro, ErroRede):
+            self._mostrar_aviso(textos.ERRO_REDE)
+        elif isinstance(erro, ErroServidor):
+            self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo=erro.codigo))
+        else:
+            self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo="?"))
+
+    # ======================================================================
+    # telas
+    # ======================================================================
+    def _mostrar_tela(self, nome):
+        paginas = {painel_estado.TELA_A: self.pg_a, "aguardando": self.pg_aguardando,
+                   painel_estado.TELA_C: self.pg_c, painel_estado.TELA_PRINCIPAL: self.pg_principal}
+        self.pilha.setCurrentWidget(paginas[nome])
+        self.nota_cofre.setVisible(not self.demo)
+
+    def atualizar_tela(self):
+        if not self.cliente.conectado():
+            self.conta = None
+            self._mostrar_tela(painel_estado.TELA_A)
+            return
+        try:
+            self.conta = self.cliente.conta()
+        except (ErroRede, ErroServidor) as erro:
+            self._tratar_erro(erro)
+            if isinstance(erro, SemConexao):
+                return
+            if self.conta is None:
+                return
+        self._mostrar_aviso("")
+        self.tela = painel_estado.decidir_tela(self.conta)
+        nome = self.conta.get("nome") or ""
+        email = self.conta.get("email") or ""
+        if self.tela.nome == painel_estado.TELA_C:
+            self.c_nome.setText(nome)
+            self.c_email.setText(email)
+            self.c_rodape.setText(textos.CONECTADO_COMO.format(email=email))
+            self._mostrar_tela(painel_estado.TELA_C)
+            return
+        self.p_nome.setText(nome)
+        self.p_email.setText(email)
+        self.p_pilula.setVisible(self.tela.assinante)
+        self.faixa_e.setText(self.tela.faixa or "")
+        self.faixa_e.setVisible(bool(self.tela.faixa))
+        self.envio_desligado.setVisible(not self.tela.envio_ligado)
+        self._mostrar_tela(painel_estado.TELA_PRINCIPAL)
+        self.carregar_projetos()
+        if self.abas.currentIndex() == 1:
+            self._calcular_envio()
+
+    # ======================================================================
+    # conectar / desconectar
+    # ======================================================================
+    def conectar(self):
+        self._mostrar_aviso("")
+        self._verificador = pkce.gerar_verificador()
+        state = pkce.gerar_state()
+        desafio = pkce.desafio_s256(self._verificador)
+        try:
+            if self.demo:
+                inicio = self.cliente.iniciar_conexao(desafio, state, 0, self.computador)
+                retorno = self.servidor_demo.aprovar_no_site(inicio["pedido"])
+                caminho = retorno.split("127.0.0.1", 1)[1].split("/", 1)[1]
+                code = pkce.conferir_retorno("GET /%s HTTP/1.1" % caminho, state)
+                QMessageBox.information(self, textos.NOME,
+                                        "Demonstração: aqui o navegador abriria o site do ForestMap para a "
+                                        "pessoa tocar em \"Liberar\".")
+                self._recebeu_codigo(code)
+                return
+            from ..qgis_ponte.retorno_local import RetornoLocal
+            self._cancelar_retorno()
+            self._retorno = RetornoLocal(state, self)
+            porta = self._retorno.iniciar()
+            if not porta:
+                self._cancelar_retorno()
+                self._mostrar_aviso(textos.ERRO_REDE)
+                return
+            self._retorno.recebeu_codigo.connect(self._recebeu_codigo)
+            self._retorno.falhou.connect(self._retorno_falhou)
+            inicio = self.cliente.iniciar_conexao(desafio, state, porta, self.computador)
+            url = inicio.get("url") or ""
+            if not url.startswith(URL_SITE_PERMITIDA):
+                self._cancelar_retorno()
+                self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo="url"))
+                return
+            QDesktopServices.openUrl(QUrl(url))
+            self._mostrar_tela("aguardando")
+        except (ErroRede, ErroServidor, pkce.RetornoInvalido) as erro:
+            self._cancelar_retorno()
+            self._tratar_erro(erro)
+
+    def _recebeu_codigo(self, code):
+        try:
+            self.cliente.trocar_codigo(code, self._verificador)
+        except (ErroRede, ErroServidor) as erro:
+            self._tratar_erro(erro)
+            self._mostrar_tela(painel_estado.TELA_A)
+            return
+        finally:
+            self._verificador = None
+            self._cancelar_retorno()
+        self.atualizar_tela()
+
+    def _retorno_falhou(self, motivo):
+        self._cancelar_retorno()
+        self._mostrar_tela(painel_estado.TELA_A)
+        if motivo != "negado":
+            self._mostrar_aviso(textos.ERRO_REDE)
+
+    def _cancelar_retorno(self):
+        if self._retorno is not None:
+            self._retorno.fechar()
+            self._retorno.deleteLater()
+            self._retorno = None
+
+    def _cancelar_conexao(self):
+        self._cancelar_retorno()
+        self._verificador = None
+        self._mostrar_tela(painel_estado.TELA_A)
+
+    def usar_codigo(self):
+        sugestao = self.servidor_demo.gerar_codigo_reserva() if self.demo else ""
+        normal = enum(QLineEdit, "EchoMode", "Normal")
+        texto, ok = QInputDialog.getText(self, textos.CODIGO_TITULO, textos.CODIGO_TEXTO, normal, sugestao)
+        if not ok:
+            return
+        codigo = pkce.normalizar_codigo(texto)
+        if not codigo:
+            self._mostrar_aviso(textos.CODIGO_INVALIDO)
+            return
+        try:
+            self.cliente.conectar_por_codigo(codigo, self.computador)
+        except (ErroRede, ErroServidor) as erro:
+            if isinstance(erro, ErroServidor) and erro.codigo == 400:
+                self._mostrar_aviso(textos.CODIGO_INVALIDO)
+            else:
+                self._tratar_erro(erro)
+            return
+        self._cancelar_retorno()
+        self.atualizar_tela()
+
+    def desconectar(self):
+        self.cliente.desconectar()
+        self.conta = None
+        self.projetos = []
+        self._mostrar_tela(painel_estado.TELA_A)
+
+    # ======================================================================
+    # Meus projetos
+    # ======================================================================
+    def carregar_projetos(self):
+        try:
+            self.projetos = painel_estado.ordenar_projetos(self.cliente.projetos())
+        except (ErroRede, ErroServidor) as erro:
+            self._tratar_erro(erro)
+            return
+        self._desenhar_cartoes()
+        self._preencher_destinos()
+
+    def _desenhar_cartoes(self):
+        _limpar_layout(self.lista_cartoes)
+        abertos = ponte.projetos_abertos()
+        hoje = datetime.date.today()
+        for p in painel_estado.filtrar_projetos(self.projetos, self.busca.text()):
+            self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
+        self.lista_cartoes.addStretch(1)
+
+    def _cartao(self, p, aberto, hoje):
+        quadro = QFrame()
+        quadro.setObjectName("fmCartaoAberto" if aberto else "fmCartao")
+        c = QVBoxLayout(quadro)
+        c.setContentsMargins(10, 8, 10, 8)
+        linha = QHBoxLayout()
+        linha.addWidget(_rotulo(p.get("nome") or "", "fmNome"), 1)
+        manifesto = self.copia.ler_manifesto(p["id"])
+        if painel_estado.mudou(p, manifesto):
+            linha.addWidget(_rotulo(textos.CARTAO_MUDOU, "fmMudou", quebra=False))
+        c.addLayout(linha)
+        if p.get("sem_projeto"):
+            c.addWidget(_rotulo(textos.SEM_PROJETO_SUB, "fmSuave"))
+        else:
+            c.addWidget(_rotulo(textos.CARTAO_ATUALIZADO.format(
+                quando=painel_estado.quando(p.get("atualizado_em"), hoje), aparelho=p.get("aparelho") or "—"),
+                "fmSuave"))
+        c.addWidget(_rotulo(painel_estado.texto_contagens(p.get("contagens")), "fmSuave"))
+        botoes = QHBoxLayout()
+        if aberto:
+            botoes.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmNome", quebra=False), 1)
+            botoes.addWidget(_botao(textos.BOTAO_ATUALIZAR, acao=lambda _=False, pr=p: self.atualizar_projeto(pr)))
+        else:
+            botoes.addWidget(_botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self.abrir_projeto(pr)))
+            botoes.addStretch(1)
+        c.addLayout(botoes)
+        return quadro
+
+    def abrir_projeto(self, p):
+        pid = p["id"]
+        try:
+            hash_local = (self.copia.ler_manifesto(pid) or {}).get("hash") if self.copia.base_valida(pid) else None
+            dados, etag = self.cliente.baixar_gpkg(pid, hash_local)
+            if dados is not None:
+                self.copia.gravar_base(pid, dados, p.get("nome"), p.get("hash") or etag, _agora_iso())
+        except (ErroRede, ErroServidor) as erro:
+            self._tratar_erro(erro)
+            return
+        except ErroIntegridade:
+            self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo="hash"))
+            return
+        ponte.fechar_projeto(pid)
+        caminho = self.copia.criar_copia_trabalho(pid, p.get("nome") or pid)
+        ponte.abrir_projeto(caminho, p.get("nome") or pid, pid)
+        self._log("projeto aberto: %s" % pid)
+        self._desenhar_cartoes()
+
+    def atualizar_projeto(self, p):
+        pid = p["id"]
+        pendentes = [c.name() for c in ponte.com_edicao_pendente(pid)]
+        destino_chave = pid
+        estados, registro = self._ler_envio(destino_chave)
+        for linha in self._comparar_camadas(ponte.camadas_do_projeto(pid), pid, estados):
+            if linha["resultado"] is not None and linha["resultado"].tem_mudancas():
+                pendentes.append(linha["camada"].name())
+        if pendentes:
+            sim = enum(QMessageBox, "StandardButton", "Yes")
+            nao = enum(QMessageBox, "StandardButton", "No")
+            texto = "\n".join(textos.ATUALIZAR_COM_PENDENCIA.format(camada=n) for n in sorted(set(pendentes)))
+            if QMessageBox.question(self, textos.NOME, texto + "\n\nAtualizar mesmo assim?", sim | nao, nao) != sim:
+                return
+        self._atualizar_situacao_lotes(registro)
+        aplicados = [i for i, d in registro.aceitos.items()
+                     if d.get("situacao") in ("aplicado", "aplicado_com_conflito")]
+        for estado in estados.values():
+            limpar_apos_atualizar(estado, aplicados)
+        self._gravar_envio(destino_chave, estados, registro)
+        self.abrir_projeto(p)
+
+    # ======================================================================
+    # Enviar ao celular
+    # ======================================================================
+    def _aba_mudou(self, indice):
+        if indice == 1:
+            self._calcular_envio()
+
+    def _preencher_destinos(self):
+        atual = self.combo_destino.currentData()
+        self.combo_destino.blockSignals(True)
+        self.combo_destino.clear()
+        for p in self.projetos:
+            if not p.get("sem_projeto"):
+                self.combo_destino.addItem(p.get("nome") or p["id"], {"projeto_id": p["id"]})
+        self.combo_destino.addItem(textos.DESTINO_SEM_PROJETO, {"sem_projeto": True})
+        if self._destino_novo:
+            self.combo_destino.addItem(self._destino_novo, {"novo_projeto_nome": self._destino_novo})
+        self.combo_destino.addItem(textos.DESTINO_NOVO, None)
+        padrao = atual
+        if padrao is None:
+            abertos = ponte.projetos_abertos()
+            for p in self.projetos:
+                if p["id"] in abertos:
+                    padrao = {"sem_projeto": True} if p.get("sem_projeto") else {"projeto_id": p["id"]}
+                    break
+        for i in range(self.combo_destino.count()):
+            if padrao is not None and self.combo_destino.itemData(i) == padrao:
+                self.combo_destino.setCurrentIndex(i)
+                break
+        self.combo_destino.blockSignals(False)
+
+    def _destino_escolhido(self, indice):
+        if self.combo_destino.itemData(indice) is None:
+            nome, ok = QInputDialog.getText(self, textos.NOME, textos.DESTINO_NOVO_NOME)
+            nome = (nome or "").strip()
+            if ok and nome:
+                self._destino_novo = nome[:80]
+                self._preencher_destinos()
+                for i in range(self.combo_destino.count()):
+                    if self.combo_destino.itemData(i) == {"novo_projeto_nome": self._destino_novo}:
+                        self.combo_destino.setCurrentIndex(i)
+            else:
+                self.combo_destino.setCurrentIndex(0)
+        self._calcular_envio()
+
+    def _destino(self):
+        dados = self.combo_destino.currentData()
+        return dict(dados) if dados else {"sem_projeto": True}
+
+    @staticmethod
+    def _chave_destino(destino):
+        if destino.get("projeto_id"):
+            return destino["projeto_id"]
+        if destino.get("novo_projeto_nome"):
+            return "novo_" + destino["novo_projeto_nome"]
+        return "sem_projeto"
+
+    def _ler_envio(self, chave_destino):
+        dados = self.copia.ler_envio(chave_destino)
+        estados = dict((k, EstadoCamada.de_dict(v)) for k, v in (dados.get("camadas") or {}).items())
+        return estados, RegistroEnvio.de_dict(dados.get("registro"))
+
+    def _gravar_envio(self, chave_destino, estados, registro):
+        self.copia.gravar_envio(chave_destino, {
+            "camadas": dict((k, e.para_dict()) for k, e in estados.items()),
+            "registro": registro.para_dict()})
+
+    def _comparar_camadas(self, lista, projeto_destino, estados):
+        """Lê cada camada (reprojetada para 4674) e compara com a cópia-base."""
+        linhas = []
+        for camada in lista:
+            chave = ponte.chave_da_camada(camada)
+            pid = camada.customProperty(ponte.PROP_PROJETO)
+            tabela = camada.customProperty(ponte.PROP_TABELA)
+            base, vinculo = None, None
+            if pid and tabela and pid == projeto_destino and self.copia.base_valida(pid):
+                base, tipo_base = ponte.ler_base(self.copia.caminho_base(pid), tabela)
+                if base is not None:
+                    vinculo = (camada.customProperty(ponte.PROP_FM_LAYER) or tabela, tipo_base)
+            info, feicoes = ponte.ler_camada(camada, chave, vinculo)
+            estado = estados.setdefault(chave, EstadoCamada())
+            resultado = comparar(info, base if vinculo else None, feicoes, estado)
+            linhas.append({"camada": camada, "chave": chave, "resultado": resultado})
+        return linhas
+
+    def _atualizar_situacao_lotes(self, registro):
+        """Pergunta ao servidor como ficaram os lotes ainda "recebido" (até 10)."""
+        recebidos = sorted([(d.get("hora") or "", i) for i, d in registro.aceitos.items()
+                            if d.get("situacao") == "recebido"], reverse=True)[:10]
+        for _hora, id_lote in recebidos:
+            try:
+                s = self.cliente.situacao_lote(id_lote)
+            except (ErroRede, ErroServidor):
+                return
+            registro.aceitos[id_lote]["situacao"] = s.get("situacao") or "recebido"
+            registro.aceitos[id_lote]["conflitos"] = int(s.get("conflitos") or 0)
+
+    def _calcular_envio(self):
+        _limpar_layout(self.lista_camadas)
+        self._linhas = []
+        if self.tela is None or self.tela.nome != painel_estado.TELA_PRINCIPAL:
+            return
+        destino = self._destino()
+        chave_destino = self._chave_destino(destino)
+        estados, registro = self._ler_envio(chave_destino)
+        self._atualizar_situacao_lotes(registro)
+        hoje = datetime.date.today()
+        linhas = self._comparar_camadas(ponte.camadas_vetoriais(), destino.get("projeto_id") or (
+            "sem_projeto" if destino.get("sem_projeto") else None), estados)
+        self._gravar_envio(chave_destino, estados, registro)
+        for linha in linhas:
+            r = linha["resultado"]
+            texto, tipo = painel_estado.situacao_camada(r, registro, linha["chave"], hoje,
+                                                        aguardando=linha["chave"] in self._falhou)
+            quadro = QFrame()
+            c = QVBoxLayout(quadro)
+            c.setContentsMargins(0, 4, 0, 4)
+            nome = ponte.nome_limpo(linha["camada"])
+            chk = QCheckBox(nome)
+            pode = (self.tela.envio_ligado and r.modo not in ("protegida", "recusada") and r.tem_mudancas())
+            chk.setEnabled(pode)
+            chk.setChecked(pode)
+            chk.toggled.connect(self._atualizar_resumo)
+            c.addWidget(chk)
+            situacao = _rotulo(texto)
+            situacao.setProperty("estilo", tipo)
+            c.addWidget(situacao)
+            if r.recusas:
+                c.addWidget(_rotulo(textos.FEICOES_RECUSADAS.format(n=len(r.recusas)) + " "
+                                    + "; ".join(x.texto() for x in r.recusas[:5]), "fmSuave"))
+            linha["checkbox"] = chk
+            self._linhas.append(linha)
+            self.lista_camadas.addWidget(quadro)
+        self.lista_camadas.addStretch(1)
+        self._atualizar_resumo()
+
+    def _marcadas(self):
+        return [lin for lin in self._linhas if lin["checkbox"].isChecked() and lin["checkbox"].isEnabled()]
+
+    def _atualizar_resumo(self, *_):
+        marcadas = self._marcadas()
+        self.lbl_resumo.setText(textos.RESUMO.format(resumo=resumo_de([m["resultado"] for m in marcadas])))
+        self.btn_enviar.setText(textos.BOTAO_ENVIAR.format(n=len(marcadas)))
+        self.btn_enviar.setEnabled(bool(marcadas) and bool(self.tela and self.tela.envio_ligado))
+
+    def enviar(self):
+        marcadas = self._marcadas()
+        if not marcadas or not self.tela.envio_ligado:
+            return
+        texto = resumo_de([m["resultado"] for m in marcadas])
+        recusas = [x.texto() for m in marcadas for x in m["resultado"].recusas]
+        if recusas:
+            texto += "\n\n" + textos.FEICOES_RECUSADAS.format(n=len(recusas)) + "\n" + "\n".join(recusas[:10])
+        sim = enum(QMessageBox, "StandardButton", "Yes")
+        nao = enum(QMessageBox, "StandardButton", "No")
+        if QMessageBox.question(self, textos.NOME, textos.CONFIRMAR_ENVIO.format(resumo=texto), sim | nao,
+                                nao) != sim:
+            return
+        destino = self._destino()
+        chave_destino = self._chave_destino(destino)
+        projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+        estados, registro = self._ler_envio(chave_destino)
+        camadas = [m["camada"] for m in marcadas]
+
+        def comparar_tudo():
+            return [lin["resultado"] for lin in self._comparar_camadas(camadas, projeto_destino, estados)]
+
+        if self.demo and self.chk_conflito.isChecked():
+            self.servidor_demo.conflitos_proximo_lote = 1
+            self.chk_conflito.setChecked(False)
+        resultado = enviar_mudancas(self.cliente, comparar_tudo, destino, self.computador, estados, registro,
+                                    _agora_local_iso)
+        self._gravar_envio(chave_destino, estados, registro)
+        chaves = set(m["chave"] for m in marcadas)
+        if resultado.completo:
+            self._falhou -= chaves
+            self._mensagem(textos.ENVIO_OK, "Success")
+            self._log("lotes aceitos: %d (repetidos: %d)" % (len(resultado.aceitos), len(resultado.repetidos)))
+        else:
+            erro = resultado.erro
+            if isinstance(erro, ErroRede):
+                self._falhou |= chaves
+                self._mostrar_aviso(textos.ENVIO_FALHOU_REDE)
+                self._log("envio interrompido pela rede", "Warning")
+            else:
+                self._tratar_erro(erro)
+        self._calcular_envio()
+
+    # ======================================================================
+    # modo demonstração
+    # ======================================================================
+    def _demo_mudou_estado(self, _indice):
+        if not self.demo or self.servidor_demo is None:
+            return
+        estado = self.combo_demo.currentText()
+        hoje = datetime.date.today()
+        fim = hoje - datetime.timedelta(days=11)
+        self.servidor_demo.conta.update({
+            "estado": estado,
+            "assinatura_fim": fim.isoformat() if estado != "liberado" else None,
+            "baixar_ate": (fim + datetime.timedelta(days=90)).isoformat() if estado != "liberado" else None})
+        self.atualizar_tela()
+
+    def _demo_simular_celular(self):
+        if not self.demo or self.servidor_demo is None:
+            return
+        exemplo.simular_celular(self.servidor_demo, self._pasta_demo_servidor, agora_iso=_agora_local_iso())
+        self._mensagem("Demonstração: o celular sincronizou (lotes aplicados, 1 ponto novo na Fazenda Exemplo).")
+        if self.cliente.conectado():
+            self.atualizar_tela()

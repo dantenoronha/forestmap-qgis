@@ -192,7 +192,8 @@ no servidor e aparece no painel (F25).
       ]
     },
     {
-      "nova_camada": { "nome": "Talhões 2027", "tipo_geometria": "Polygon",
+      "nova_camada": { "fm_layer_id": "<uuid4 proposto pelo plugin>",
+                       "nome": "Talhões 2027", "tipo_geometria": "Polygon",
                        "campos": [ { "nome": "talhao", "tipo": "texto" } ] },
       "mudancas": [ { "op": "criar", … } ]
     }
@@ -218,6 +219,13 @@ no servidor e aparece no painel (F25).
     depois da cópia-base (ou `null`). O app trata a revisão resultante desse
     lote como a base (não é conflito consigo mesmo).
 - `apagar` vai para a lixeira do app (30 dias), nunca some de vez (P2).
+- `criar` com um `fm_id` que JÁ existe na conta (vindo do mesmo computador):
+  acontece quando a resposta de um lote se perdeu (F01), a pessoa mexeu de
+  novo e o lote seguinte, com outro `id_lote`, repete a criação. O app trata
+  como `alterar` daquela feição (nunca duplica).
+- `nova_camada` com um `fm_layer_id` que já existe = usar a camada existente
+  (as partes de um envio dividido repetem o cabeçalho; o id da camada nova é
+  proposto pelo plugin, uuid4, e passa a ser o id permanente dela).
 - Camadas protegidas (trilhas gravadas, parcelas, árvores) NUNCA entram num
   lote; se entrarem (plugin com defeito), o app ignora e registra (F13).
 - Conflito (a revisão no app passou de `fm_rev_base`): o app guarda AS DUAS

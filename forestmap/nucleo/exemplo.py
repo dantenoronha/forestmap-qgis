@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""F4 — Dados FICTÍCIOS do modo demonstração (nenhum nome de cliente).
+
+Monta os .gpkg de exemplo com o próprio plugin (nucleo/gpkg.py) e entrega ao
+servidor falso, para ver todos os estados sem servidor de verdade.
+"""
+import datetime
+import io
+import math
+import os
+import random
+import uuid
+
+from . import gpkg
+
+# Cores do app: verde #0F4C3A / #2BC48A; trilha #FF7030. Linhas finas.
+COR_PONTO = "29,95,184,255"
+COR_TRILHA = "255,112,48,255"
+COR_LINHA = "29,95,184,255"
+COR_AREA = "43,196,138,80"
+BORDA_AREA = "15,76,58,255"
+COR_PARCELA = "255,255,255,0"
+BORDA_PARCELA = "230,170,30,255"
+COR_ARVORE = "15,76,58,255"
+
+X0, Y0 = -55.4721, -11.8613    # um ponto qualquer no meio do mato (fictício)
+
+
+def _ponto(x, y):
+    return {"type": "Point", "coordinates": [x, y]}
+
+
+def _quadrado(x, y, lado):
+    anel = [[x, y], [x + lado, y], [x + lado, y + lado], [x, y + lado], [x, y]]
+    return {"type": "Polygon", "coordinates": [anel]}
+
+
+def _trilha(rnd, x, y, passos):
+    pts = [[x, y]]
+    ang = rnd.uniform(0, 2 * math.pi)
+    for _ in range(passos):
+        ang += rnd.uniform(-0.5, 0.5)
+        x += math.cos(ang) * 0.0006
+        y += math.sin(ang) * 0.0006
+        pts.append([round(x, 7), round(y, 7)])
+    return {"type": "LineString", "coordinates": pts}
+
+
+def _attrs(nome, quando, origem="desenhado no app"):
+    return {"nome": nome, "descricao": None, "origem": origem, "criado_em": quando}
+
+
+def camadas_exemplo(semente, n_pontos, n_trilhas, n_areas, n_parcelas, n_arvores, dx=0.0):
+    """Mesma semente = mesmas feições e mesmos fm_id (um sorteio por camada,
+    para que acrescentar um ponto não mexa nas outras camadas)."""
+    x0, y0 = X0 + dx, Y0
+    quando = "2026-12-09T08:14:00"
+    rnd = random.Random(semente * 10 + 1)
+    pontos = [{"geom": _ponto(round(x0 + rnd.uniform(0, 0.02), 7), round(y0 + rnd.uniform(0, 0.015), 7)),
+               "atributos": _attrs("Ponto %d" % (i + 1), quando, "média do GPS")} for i in range(n_pontos)]
+    rnd = random.Random(semente * 10 + 2)
+    trilhas = [{"geom": _trilha(rnd, x0 + 0.002 * i, y0 + 0.001, 25),
+                "atributos": _attrs("Trilha %d" % (i + 1), quando, "gravada pelo GPS")} for i in range(n_trilhas)]
+    areas = [{"geom": _quadrado(x0 + 0.004 * i, y0 + 0.004, 0.003),
+              "atributos": _attrs("Área %d" % (i + 1), quando)} for i in range(n_areas)]
+    parcelas = [{"geom": _quadrado(x0 + 0.0045 * i + 0.001, y0 + 0.0045, 0.0004),
+                 "atributos": _attrs("Parcela %d" % (i + 1), quando, "inventário")} for i in range(n_parcelas)]
+    arvores = []
+    rnd = random.Random(semente * 10 + 3)
+    for i in range(n_arvores):
+        p = parcelas[i % max(1, n_parcelas)]["geom"]["coordinates"][0][0] if parcelas else [x0, y0]
+        arvores.append({"geom": _ponto(round(p[0] + rnd.uniform(0, 0.0004), 7),
+                                       round(p[1] + rnd.uniform(0, 0.0004), 7)),
+                        "atributos": _attrs("Árvore %d" % (i + 1), quando, "inventário")})
+    saida = [
+        {"tabela": "pontos", "nome": "Pontos", "tipo": "POINT", "feicoes": pontos,
+         "qml": gpkg.QML_PONTO.format(cor=COR_PONTO, tamanho="2.2")},
+        {"tabela": "trilhas", "nome": "Trilhas", "tipo": "LINESTRING", "feicoes": trilhas, "protegida": True,
+         "qml": gpkg.QML_LINHA.format(cor=COR_TRILHA)},
+        {"tabela": "areas", "nome": "Áreas", "tipo": "POLYGON", "feicoes": areas,
+         "qml": gpkg.QML_AREA.format(cor=COR_AREA, borda=BORDA_AREA)},
+        {"tabela": "parcelas", "nome": "Parcelas", "tipo": "POLYGON", "feicoes": parcelas, "protegida": True,
+         "qml": gpkg.QML_AREA.format(cor=COR_PARCELA, borda=BORDA_PARCELA)},
+        {"tabela": "arvores", "nome": "Árvores", "tipo": "POINT", "feicoes": arvores, "protegida": True,
+         "qml": gpkg.QML_PONTO.format(cor=COR_ARVORE, tamanho="1.4")},
+    ]
+    for camada in saida:
+        for i, f in enumerate(camada["feicoes"]):
+            f["fm_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, "forestmap-demo/%d/%s/%d"
+                                        % (semente, camada["tabela"], i)))
+            f["fm_rev"] = 1
+    return [c for c in saida if c["feicoes"]]
+
+
+PROJETOS = [
+    # id, nome, semente, contagens (pontos, trilhas, areas, parcelas, arvores), dias atrás, hora, deslocamento
+    ("demo-fazenda", "Fazenda Exemplo", 1, (14, 2, 3, 3, 126), 0, "17:31", 0.0),
+    ("demo-talhao", "Talhão 12 — Inventário", 2, (0, 1, 0, 4, 211), 1, "16:05", 0.05),
+    ("demo-vistoria", "Vistoria Sítio Exemplo", 3, (22, 1, 1, 0, 0), 9, "10:12", 0.1),
+    ("sem_projeto", "Sem projeto", 4, (9, 3, 0, 0, 0), 2, "09:40", 0.15),
+]
+
+
+def _ler_bytes(caminho):
+    with io.open(caminho, "rb") as f:
+        return f.read()
+
+
+def preparar(servidor, pasta, hoje=None):
+    """Grava os .gpkg de exemplo em `pasta` e cadastra no servidor falso."""
+    hoje = hoje or datetime.date.today()
+    if not os.path.isdir(pasta):
+        os.makedirs(pasta)
+    for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
+        caminho = os.path.join(pasta, pid + ".gpkg")
+        gpkg.gravar_gpkg(caminho, camadas_exemplo(semente, np_, nt, na, npa, nar, dx))
+        data = hoje - datetime.timedelta(days=dias)
+        servidor.adicionar_projeto({
+            "id": pid, "nome": nome, "atualizado_em": "%sT%s:00" % (data.isoformat(), hora),
+            "aparelho": "Galaxy A11", "sem_projeto": pid == "sem_projeto",
+            "contagens": {"pontos": np_, "trilhas": nt, "areas": na, "parcelas": npa, "arvores": nar},
+        }, _ler_bytes(caminho))
+    servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
+
+
+def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
+    """Como se o celular tivesse sincronizado: aplica os lotes e muda o .gpkg."""
+    servidor.aplicar_todos()
+    for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
+        if pid != projeto_id:
+            continue
+        np_ += 1
+        caminho = os.path.join(pasta, pid + ".gpkg")
+        gpkg.gravar_gpkg(caminho, camadas_exemplo(semente, np_, nt, na, npa, nar, dx))
+        projeto = dict([p for p in servidor.projetos if p["id"] == pid][0])
+        projeto["contagens"] = dict(projeto["contagens"], pontos=np_)
+        if agora_iso:
+            projeto["atualizado_em"] = agora_iso
+        servidor.adicionar_projeto(projeto, _ler_bytes(caminho))

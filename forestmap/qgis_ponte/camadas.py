@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""F2/F3 — Camadas do QGIS <-> núcleo.
+
+- abrir_projeto: carrega as camadas do .gpkg num grupo "ForestMap — <projeto>"
+  (a simbologia do layer_styles é aplicada pelo próprio QGIS) e trava as
+  protegidas (setReadOnly + cadeado no nome).
+- ler_camada: transforma uma camada aberta em InfoCamada + [Feicao], com a
+  geometria reprojetada para SIRGAS 2000 (EPSG:4674) antes de tudo (D7) e o
+  veredito de validade (F12).
+Só API que existe desde o QGIS 3.0.
+"""
+import json
+
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject,
+                       QgsVectorLayer, QgsWkbTypes)
+from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
+
+from ..nucleo import gpkg, textos
+from ..nucleo.comparar import SRC_ENVIO, InfoCamada
+from ..nucleo.feicao import Feicao
+from .compat import enum
+
+PROP_PROJETO = "forestmap/projeto_id"
+PROP_TABELA = "forestmap/tabela"
+PROP_PROTEGIDA = "forestmap/protegida"
+PROP_FM_LAYER = "forestmap/fm_layer_id"
+
+
+# ---- abrir ---------------------------------------------------------------------------
+def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id):
+    projeto = QgsProject.instance()
+    raiz = projeto.layerTreeRoot()
+    grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
+    grupo.setCustomProperty(PROP_PROJETO, projeto_id)
+    abertas = []
+    for c in gpkg.listar_camadas(caminho_gpkg):
+        uri = "%s|layername=%s" % (caminho_gpkg, c["tabela"])
+        camada = QgsVectorLayer(uri, c["nome"], "ogr")
+        if not camada.isValid():
+            continue
+        camada.setCustomProperty(PROP_PROJETO, projeto_id)
+        camada.setCustomProperty(PROP_TABELA, c["tabela"])
+        camada.setCustomProperty(PROP_FM_LAYER, c["fm_layer_id"])
+        camada.setCustomProperty(PROP_PROTEGIDA, 1 if c["protegida"] else 0)
+        if c["protegida"]:
+            camada.setReadOnly(True)
+            camada.setName("%s %s" % (c["nome"], textos.SO_LEITURA))
+        projeto.addMapLayer(camada, False)
+        grupo.addLayer(camada)
+        abertas.append(camada)
+    return abertas
+
+
+def camadas_do_projeto(projeto_id):
+    return [c for c in QgsProject.instance().mapLayers().values()
+            if c.customProperty(PROP_PROJETO) == projeto_id]
+
+
+def com_edicao_pendente(projeto_id):
+    return [c for c in camadas_do_projeto(projeto_id)
+            if isinstance(c, QgsVectorLayer) and c.isEditable() and c.isModified()]
+
+
+def fechar_projeto(projeto_id):
+    """Tira do QGIS as camadas e o grupo (solta o arquivo antes de trocar)."""
+    projeto = QgsProject.instance()
+    for camada in camadas_do_projeto(projeto_id):
+        if isinstance(camada, QgsVectorLayer) and camada.isEditable():
+            camada.rollBack()
+        projeto.removeMapLayer(camada.id())
+    raiz = projeto.layerTreeRoot()
+    for grupo in list(raiz.findGroups()):
+        if grupo.customProperty(PROP_PROJETO) == projeto_id:
+            raiz.removeChildNode(grupo)
+
+
+def projetos_abertos():
+    return set(c.customProperty(PROP_PROJETO) for c in QgsProject.instance().mapLayers().values()
+               if c.customProperty(PROP_PROJETO))
+
+
+def camadas_vetoriais():
+    """Camadas vetoriais abertas, na ordem da árvore de camadas."""
+    saida = []
+    for no in QgsProject.instance().layerTreeRoot().findLayers():
+        camada = no.layer()
+        if isinstance(camada, QgsVectorLayer) and camada.isValid():
+            saida.append(camada)
+    return saida
+
+
+def chave_da_camada(camada):
+    """Identidade local estável: a tabela do ForestMap, ou o id da camada no projeto."""
+    projeto_id = camada.customProperty(PROP_PROJETO)
+    tabela = camada.customProperty(PROP_TABELA)
+    if projeto_id and tabela:
+        return "fm:%s:%s" % (projeto_id, tabela)
+    return "qgis:%s" % camada.id()
+
+
+def nome_limpo(camada):
+    nome = camada.name()
+    if nome.endswith(" " + textos.SO_LEITURA):
+        nome = nome[:-len(textos.SO_LEITURA) - 1]
+    return nome
+
+
+# ---- ler -----------------------------------------------------------------------------
+def _tipo_texto(wkb):
+    try:
+        return QgsWkbTypes.displayString(QgsWkbTypes.flatType(wkb))
+    except Exception:  # pragma: no cover  (API diferente numa versão futura)
+        return None
+
+
+def _valor_python(valor):
+    if valor is None:
+        return None
+    if hasattr(valor, "isNull") and valor.isNull():
+        return None
+    if isinstance(valor, (bool, int, float, str)):
+        return valor
+    iso = enum(Qt, "DateFormat", "ISODate")
+    if isinstance(valor, (QDate, QDateTime, QTime)):
+        return valor.toString(iso)
+    return str(valor)
+
+
+def _tipo_campo(campo):
+    nome = (campo.typeName() or "").lower()
+    if "int" in nome:
+        return "inteiro"
+    if "real" in nome or "double" in nome or "decimal" in nome or "numeric" in nome:
+        return "decimal"
+    if "datetime" in nome or "timestamp" in nome:
+        return "data_hora"
+    if "date" in nome:
+        return "data"
+    if "bool" in nome:
+        return "logico"
+    return "texto"
+
+
+def ler_camada(camada, chave, vinculada_a=None):
+    """(InfoCamada, [Feicao]).
+
+    `vinculada_a`: (fm_layer_id, tipo_geom_base) quando a camada é do
+    ForestMap E vai para o mesmo projeto de onde veio; senão None (camada nova).
+    """
+    destino = QgsCoordinateReferenceSystem("EPSG:4674")
+    transformacao = QgsCoordinateTransform(camada.crs(), destino, QgsProject.instance())
+    campos = camada.fields()
+    nomes = [campos.at(i).name() for i in range(campos.count())]
+    tem_fm_id = "fm_id" in [n.lower() for n in nomes]
+    feicoes = []
+    tipo_camada = _tipo_texto(camada.wkbType())
+    for feat in camada.getFeatures():
+        attrs = dict((n, _valor_python(feat.attribute(n))) for n in nomes)
+        g = feat.geometry()
+        geom, veredito = None, None
+        if g is None or g.isNull() or g.isEmpty():
+            veredito = textos.GEOM_VAZIA
+        else:
+            g = QgsGeometry(g)
+            g.transform(transformacao)
+            if not g.isGeosValid():
+                veredito = textos.GEOM_INVALIDA
+            geom = json.loads(g.asJson())
+        fm_id = attrs.get("fm_id") if tem_fm_id else None
+        feicoes.append(Feicao(feat.id(), geom, attrs, fm_id=fm_id, fm_rev=attrs.get("fm_rev"),
+                              veredito=veredito))
+    if not tipo_camada and feicoes:
+        tipo_camada = next((f.tipo_geom for f in feicoes if f.tipo_geom), None)
+    fm_layer_id, tipo_base = vinculada_a if vinculada_a else (None, None)
+    info = InfoCamada(chave, nome_limpo(camada), tipo_camada, srid=SRC_ENVIO, fm_layer_id=fm_layer_id,
+                      tipo_geom_base=tipo_base, tem_coluna_fm_id=tem_fm_id,
+                      protegida=bool(int(camada.customProperty(PROP_PROTEGIDA) or 0)),
+                      campos=[(campos.at(i).name(), _tipo_campo(campos.at(i))) for i in range(campos.count())])
+    return info, feicoes
+
+
+def ler_base(caminho_base, tabela):
+    """Feições da cópia-base, lidas e reprojetadas do mesmo jeito que a camada."""
+    camada = QgsVectorLayer("%s|layername=%s" % (caminho_base, tabela), "base", "ogr")
+    if not camada.isValid():
+        return None, None
+    info, feicoes = ler_camada(camada, "base")
+    return feicoes, info.tipo_geom

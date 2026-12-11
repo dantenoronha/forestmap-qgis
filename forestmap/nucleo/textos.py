@@ -142,5 +142,6 @@ SOBRE_TEXTO = ("ForestMap para o QGIS, versão {versao}.\n\n"
                "Licença GPL versão 2 ou posterior.")
 DEMO_LIGADO = "Modo demonstração LIGADO (servidor falso, dados fictícios)."
 DEMO_DESLIGADO = "Modo demonstração desligado."
+DEMO_ALTERNAR = "O modo demonstração vai ligar/desligar quando esta janela fechar."
 DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
 DEMO_ESTADO = "Estado da conta (demonstração):"

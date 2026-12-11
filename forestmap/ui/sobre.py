@@ -54,4 +54,4 @@ class DialogoSobre(QDialog):
         if self._cliques >= CLIQUES_PARA_DEMO:
             self._cliques = 0
             self.pediu_demo = not self.pediu_demo
-            self._aviso.setText(textos.DEMO_LIGADO if self.pediu_demo else "")
+            self._aviso.setText(textos.DEMO_ALTERNAR if self.pediu_demo else "")

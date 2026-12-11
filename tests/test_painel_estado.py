@@ -1,0 +1,125 @@
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""Parte F — decisões de tela (sem Qt) e o exemplo do modo demonstração."""
+import datetime
+
+from ajuda import Contador, F, base_pontos, copia, info_pontos, ponto
+from forestmap.nucleo import exemplo, gpkg, painel_estado as pe
+from forestmap.nucleo.cliente import Cliente, CofreMemoria
+from forestmap.nucleo.comparar import EstadoCamada, InfoCamada, comparar
+from forestmap.nucleo.lote import RegistroEnvio
+from forestmap.nucleo.servidor_falso import ServidorFalso
+
+HOJE = datetime.date(2026, 12, 11)
+
+
+def test_decidir_tela():
+    assert pe.decidir_tela(None).nome == pe.TELA_A
+    t = pe.decidir_tela({"estado": "liberado"})
+    assert t.nome == pe.TELA_PRINCIPAL and t.envio_ligado and t.assinante and t.faixa is None
+    t = pe.decidir_tela({"estado": "soBaixar", "assinatura_fim": "2026-11-30", "baixar_ate": "2027-02-28"})
+    assert t.nome == pe.TELA_PRINCIPAL and not t.envio_ligado and not t.assinante
+    assert t.faixa == ("Sua assinatura terminou em 30/11/2026. Seus dados ficam disponíveis para baixar "
+                       "até 28/02/2027.")
+    assert pe.decidir_tela({"estado": "fechado"}).nome == pe.TELA_C
+    assert pe.decidir_tela({"estado": "teste"}).nome == pe.TELA_C          # desconhecido = fechado
+
+
+def test_datas():
+    assert pe.formatar_data("2026-11-30") == "30/11/2026"
+    assert pe.formatar_data(None) == "—"
+    assert pe.quando("2026-12-11T17:31:00", HOJE) == "hoje 17:31"
+    assert pe.quando("2026-12-10T16:05:00-04:00", HOJE) == "ontem 16:05"
+    assert pe.quando("2026-12-02T10:00:00", HOJE) == "02/12/2026"
+
+
+def test_contagens_na_ordem_do_mockup():
+    c = {"pontos": 14, "trilhas": 2, "areas": 3, "parcelas": 3, "arvores": 126, "linhas": 0}
+    assert pe.texto_contagens(c) == "14 pontos · 2 trilhas · 3 áreas · 3 parcelas · 126 árvores"
+    assert pe.texto_contagens({"pontos": 1, "arvores": 1}) == "1 ponto · 1 árvore"
+
+
+def test_busca_sem_acento_e_ordem():
+    ps = [{"id": "s", "nome": "Sem projeto", "sem_projeto": True, "atualizado_em": "2026-12-11"},
+          {"id": "a", "nome": "Talhão 12", "atualizado_em": "2026-12-10"},
+          {"id": "b", "nome": "Fazenda", "atualizado_em": "2026-12-11"}]
+    assert [p["id"] for p in pe.ordenar_projetos(ps)] == ["b", "a", "s"]
+    assert [p["id"] for p in pe.filtrar_projetos(ps, "talhao")] == ["a"]
+    assert len(pe.filtrar_projetos(ps, "  ")) == 3
+
+
+def test_mudou():
+    assert not pe.mudou({"hash": "abc"}, None)
+    assert not pe.mudou({"hash": "ABC"}, {"hash": "abc"})
+    assert pe.mudou({"hash": "def"}, {"hash": "abc"})
+
+
+# ---- situação da camada ---------------------------------------------------------
+def _res(atuais, est=None, **kw):
+    return comparar(info_pontos(**kw), base_pontos(), atuais, est or EstadoCamada(), Contador())
+
+
+def test_situacoes():
+    reg = RegistroEnvio()
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos()) + [F(9, ponto(-55, -11))]), reg, "k", HOJE)
+    assert texto == "Ainda não enviado · 1 nova" and estilo == pe.ESTILO_PENDENTE
+    texto, _ = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
+    assert texto == "Sem mudanças"
+    texto, _ = pe.situacao_camada(_res(copia(base_pontos()), protegida=True), reg, "k", HOJE)
+    assert texto == "Evidência de campo · não é enviada"
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos()), tipo_geom="Polygon"), reg, "k", HOJE)
+    assert texto.startswith("Não pode ser enviada") and estilo == pe.ESTILO_AVISO
+
+
+def test_situacao_depois_do_envio():
+    reg = RegistroEnvio(aceitos={"L1": {"hora": "2026-12-11T18:20:00", "camadas": ["k"], "conflitos": 0}})
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
+    assert texto == "✓ Enviado · na sua conta · hoje 18:20" and estilo == pe.ESTILO_OK
+    atuais = copia(base_pontos())
+    atuais[0].atributos["nome"] = "x"
+    del atuais[1]
+    texto, _ = pe.situacao_camada(_res(atuais), reg, "k", HOJE)
+    assert texto == "Alterada depois do envio · 1 alterada · 1 apagada"
+    texto, _ = pe.situacao_camada(_res(atuais), reg, "k", HOJE, aguardando=True)
+    assert texto == "Não enviado · tentar de novo"
+    reg.aceitos["L1"]["conflitos"] = 1
+    texto, estilo = pe.situacao_camada(_res(copia(base_pontos())), reg, "k", HOJE)
+    assert texto == "Conflito em 1 · as duas versões estão no app" and estilo == pe.ESTILO_CONFLITO
+
+
+def test_situacao_f09_sem_identidade():
+    atuais = [F(f.fid, f.geom, **f.atributos_proprios()) for f in base_pontos()]
+    texto, _ = pe.situacao_camada(_res(atuais, tem_coluna_fm_id=False), RegistroEnvio(), "k", HOJE)
+    assert texto == "Sem a coluna fm_id · só vai como camada nova"
+
+
+def test_situacao_camada_do_usuario():
+    r = comparar(InfoCamada("u", "Talhões", "Point"), None, [F(1, ponto(-55, -11))], EstadoCamada(), Contador())
+    assert pe.situacao_camada(r, RegistroEnvio(), "u", HOJE)[0] == "Ainda não enviado · 1 nova"
+
+
+# ---- modo demonstração ------------------------------------------------------------
+def test_exemplo_monta_os_projetos(tmp_path):
+    srv = ServidorFalso()
+    exemplo.preparar(srv, str(tmp_path), HOJE)
+    assert [p["id"] for p in srv.projetos] == ["demo-fazenda", "demo-talhao", "demo-vistoria", "sem_projeto"]
+    camadas = dict((c["tabela"], c) for c in gpkg.listar_camadas(str(tmp_path / "demo-fazenda.gpkg")))
+    assert set(camadas) == {"pontos", "trilhas", "areas", "parcelas", "arvores"}
+    assert [t for t, c in sorted(camadas.items()) if c["protegida"]] == ["arvores", "parcelas", "trilhas"]
+    cli = Cliente(srv, CofreMemoria(), "0.1.0", "3.40")
+    cli.conectar_por_codigo(srv.gerar_codigo_reserva(), "PC")
+    dados, etag = cli.baixar_gpkg("demo-fazenda")
+    assert dados[:16] == b"SQLite format 3\x00"
+
+
+def test_exemplo_e_deterministico_e_simular_muda_o_hash(tmp_path):
+    a = exemplo.camadas_exemplo(1, 3, 1, 1, 1, 5)
+    b = exemplo.camadas_exemplo(1, 4, 1, 1, 1, 5)
+    ids = lambda cs, t: [f["fm_id"] for c in cs if c["tabela"] == t for f in c["feicoes"]]  # noqa: E731
+    assert ids(b, "pontos")[:3] == ids(a, "pontos")       # acrescentar não troca os ids antigos
+    assert ids(b, "areas") == ids(a, "areas")
+    srv = ServidorFalso()
+    exemplo.preparar(srv, str(tmp_path), HOJE)
+    antes = [p["hash"] for p in srv.projetos if p["id"] == "demo-fazenda"][0]
+    exemplo.simular_celular(srv, str(tmp_path))
+    depois = [p for p in srv.projetos if p["id"] == "demo-fazenda"][0]
+    assert depois["hash"] != antes and depois["contagens"]["pontos"] == 15
