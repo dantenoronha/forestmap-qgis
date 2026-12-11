@@ -108,3 +108,10 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     do fid AUTOINCREMENT no contrato do .gpkg (P2) e um teste no arquivo gerado.
 29. **(P1d) Plural de verdade:** "Enviar mudanças de 1 camada / de N camadas",
     "1 feição não vai / N feições não vão"; nenhum texto com "(s)".
+30. **(P1d) Cópia colada depois de enviada:** a cópia leva o `fm_id` da
+    original; o 1º envio a manda como "criar" com id novo (F08) e o plugin
+    lembra fid → id. Nas comparações seguintes, a cópia que perde no F08 (ou
+    com `fm_id` desconhecido) casa primeiro com esse id lembrado — antes virava
+    "criar" de novo + "apagar" do mesmo id e a camada nunca ficava "Enviado"
+    (e travava o Atualizar com "mudanças não enviadas"). Achado rodando o
+    checklist dentro do QGIS pelos botões do usuário.
