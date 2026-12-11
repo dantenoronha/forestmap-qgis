@@ -235,21 +235,27 @@ def _caixa(feicoes):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+# Data fixa gravada no arquivo do exemplo: mesmo conteúdo = mesmos bytes = mesmo hash
+# (P1c O-3: com a hora do relógio, religar o plugin fazia todo projeto aberto parecer "mudou").
+MOMENTO_FIXO = "2026-01-01T00:00:00.000Z"
+
+
 def gravar_camada(cur, tabela, nome, tipo_gpkg, feicoes, qml, protegida, fm_layer_id=None):
     _conferir_nome(tabela, tipo_gpkg)
     colunas = ", ".join('"%s" %s' % (c, t) for c, t in CAMPOS_PADRAO)
     cur.execute('CREATE TABLE "%s" (fid INTEGER PRIMARY KEY AUTOINCREMENT, geom %s, %s)'
                 % (tabela, tipo_gpkg, colunas))
     minx, miny, maxx, maxy = _caixa(feicoes) if feicoes else (None, None, None, None)
-    cur.execute("INSERT INTO gpkg_contents (table_name, data_type, identifier, min_x, min_y, max_x, "
-                "max_y, srs_id) VALUES (?,?,?,?,?,?,?,4674)",
-                (tabela, "features", nome, minx, miny, maxx, maxy))
+    cur.execute("INSERT INTO gpkg_contents (table_name, data_type, identifier, last_change, min_x, min_y, "
+                "max_x, max_y, srs_id) VALUES (?,?,?,?,?,?,?,?,4674)",
+                (tabela, "features", nome, MOMENTO_FIXO, minx, miny, maxx, maxy))
     cur.execute("INSERT INTO gpkg_geometry_columns VALUES (?, 'geom', ?, 4674, 0, 0)", (tabela, tipo_gpkg))
     cur.execute("INSERT INTO fm_camadas VALUES (?,?,?,?)",
                 (tabela, fm_layer_id or tabela, 1 if protegida else 0, tipo_gpkg))
     cur.execute("INSERT INTO layer_styles (f_table_catalog, f_table_schema, f_table_name, "
-                "f_geometry_column, styleName, styleQML, styleSLD, useAsDefault, description, owner, ui) "
-                "VALUES ('', '', ?, 'geom', ?, ?, '', 1, 'ForestMap', '', '')", (tabela, tabela, qml))
+                "f_geometry_column, styleName, styleQML, styleSLD, useAsDefault, description, owner, ui, "
+                "update_time) VALUES ('', '', ?, 'geom', ?, ?, '', 1, 'ForestMap', '', '', ?)",
+                (tabela, tabela, qml, MOMENTO_FIXO))
     # tabela já conferida por _conferir_nome (lista fechada); valores vão por parâmetro
     insercao = ('INSERT INTO "%s" (geom, fm_id, fm_rev, nome, descricao, origem, criado_em) '
                 'VALUES (?,?,?,?,?,?,?)' % tabela)  # nosec B608

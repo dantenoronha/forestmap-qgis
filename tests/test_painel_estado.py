@@ -126,3 +126,25 @@ def test_exemplo_e_deterministico_e_simular_muda_o_hash(tmp_path):
     exemplo.simular_celular(srv, str(tmp_path))
     depois = [p for p in srv.projetos if p["id"] == "demo-fazenda"][0]
     assert depois["hash"] != antes and depois["contagens"]["pontos"] == 15
+
+
+def test_religar_a_demonstracao_nao_mostra_mudou(tmp_path):
+    """P1c O-3: religar o plugin refaz o servidor falso; o cartão de um projeto já aberto
+    só pode dizer "mudou" se o .gpkg do servidor for outro que a cópia-base guardada."""
+    import time
+    from forestmap.nucleo.copia_base import CopiaBase
+    srv1 = ServidorFalso()
+    exemplo.preparar(srv1, str(tmp_path / "srv1"), HOJE)
+    cli = Cliente(srv1, CofreMemoria(), "0.1.0", "3.40")
+    cli.conectar_por_codigo(srv1.gerar_codigo_reserva(), "PC")
+    dados, etag = cli.baixar_gpkg("demo-fazenda")
+    copia_local = CopiaBase(str(tmp_path / "perfil"))
+    copia_local.gravar_base("demo-fazenda", dados, "Fazenda Exemplo", etag)
+    time.sleep(1.1)                                   # religou depois de um tempo, em outro dia
+    srv2 = ServidorFalso()
+    exemplo.preparar(srv2, str(tmp_path / "srv2"), HOJE + datetime.timedelta(days=1))
+    p = [x for x in srv2.projetos if x["id"] == "demo-fazenda"][0]
+    assert not pe.mudou(p, copia_local.ler_manifesto("demo-fazenda"))
+    exemplo.simular_celular(srv2, str(tmp_path / "srv2"))
+    p = [x for x in srv2.projetos if x["id"] == "demo-fazenda"][0]
+    assert pe.mudou(p, copia_local.ler_manifesto("demo-fazenda"))   # e quando muda de verdade, avisa
