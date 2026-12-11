@@ -9,7 +9,7 @@ import datetime
 import io
 import math
 import os
-import random
+import random  # só para desenhar o exemplo fictício (não é segurança)
 import uuid
 
 from . import gpkg
@@ -56,10 +56,10 @@ def camadas_exemplo(semente, n_pontos, n_trilhas, n_areas, n_parcelas, n_arvores
     para que acrescentar um ponto não mexa nas outras camadas)."""
     x0, y0 = X0 + dx, Y0
     quando = "2026-12-09T08:14:00"
-    rnd = random.Random(semente * 10 + 1)
+    rnd = random.Random(semente * 10 + 1)  # nosec B311
     pontos = [{"geom": _ponto(round(x0 + rnd.uniform(0, 0.02), 7), round(y0 + rnd.uniform(0, 0.015), 7)),
                "atributos": _attrs("Ponto %d" % (i + 1), quando, "média do GPS")} for i in range(n_pontos)]
-    rnd = random.Random(semente * 10 + 2)
+    rnd = random.Random(semente * 10 + 2)  # nosec B311
     trilhas = [{"geom": _trilha(rnd, x0 + 0.002 * i, y0 + 0.001, 25),
                 "atributos": _attrs("Trilha %d" % (i + 1), quando, "gravada pelo GPS")} for i in range(n_trilhas)]
     areas = [{"geom": _quadrado(x0 + 0.004 * i, y0 + 0.004, 0.003),
@@ -67,7 +67,7 @@ def camadas_exemplo(semente, n_pontos, n_trilhas, n_areas, n_parcelas, n_arvores
     parcelas = [{"geom": _quadrado(x0 + 0.0045 * i + 0.001, y0 + 0.0045, 0.0004),
                  "atributos": _attrs("Parcela %d" % (i + 1), quando, "inventário")} for i in range(n_parcelas)]
     arvores = []
-    rnd = random.Random(semente * 10 + 3)
+    rnd = random.Random(semente * 10 + 3)  # nosec B311
     for i in range(n_arvores):
         p = parcelas[i % max(1, n_parcelas)]["geom"]["coordinates"][0][0] if parcelas else [x0, y0]
         arvores.append({"geom": _ponto(round(p[0] + rnd.uniform(0, 0.0004), 7),

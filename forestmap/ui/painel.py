@@ -313,10 +313,7 @@ class PainelForestMap(QDockWidget):
     # mensagens e log
     # ======================================================================
     def _mensagem(self, texto, nivel="Info"):
-        try:
-            self.iface.messageBar().pushMessage(textos.NOME, texto, enum(Qgis, "MessageLevel", nivel), 6)
-        except Exception:  # pragma: no cover
-            pass
+        self.iface.messageBar().pushMessage(textos.NOME, texto, enum(Qgis, "MessageLevel", nivel), 6)
         self._log(texto, nivel)
 
     @staticmethod

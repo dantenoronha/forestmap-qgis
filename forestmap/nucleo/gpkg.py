@@ -8,6 +8,7 @@
   fm_rev e simbologia de linhas finas (layer_styles).
 """
 import os
+import re
 import sqlite3
 import struct
 import uuid
@@ -23,10 +24,17 @@ WKT_4326 = ('GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.2572
 
 
 def _fechar(conexao):
-    try:
-        conexao.close()
-    except Exception:  # pragma: no cover
-        pass
+    conexao.close()
+
+
+_NOME_TABELA = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+_TIPOS_GEOM = ("POINT", "LINESTRING", "POLYGON", "MULTIPOINT", "MULTILINESTRING", "MULTIPOLYGON")
+
+
+def _conferir_nome(tabela, tipo_gpkg):
+    """Nome de tabela e tipo só de uma lista fechada: nada de texto livre no SQL."""
+    if not _NOME_TABELA.match(tabela or "") or tipo_gpkg not in _TIPOS_GEOM:
+        raise ValueError("nome de tabela ou tipo de geometria não permitido")
 
 
 def _abrir_leitura(caminho):
@@ -210,6 +218,7 @@ def _caixa(feicoes):
 
 
 def gravar_camada(cur, tabela, nome, tipo_gpkg, feicoes, qml, protegida, fm_layer_id=None):
+    _conferir_nome(tabela, tipo_gpkg)
     colunas = ", ".join('"%s" %s' % (c, t) for c, t in CAMPOS_PADRAO)
     cur.execute('CREATE TABLE "%s" (fid INTEGER PRIMARY KEY AUTOINCREMENT, geom %s, %s)'
                 % (tabela, tipo_gpkg, colunas))
@@ -223,10 +232,12 @@ def gravar_camada(cur, tabela, nome, tipo_gpkg, feicoes, qml, protegida, fm_laye
     cur.execute("INSERT INTO layer_styles (f_table_catalog, f_table_schema, f_table_name, "
                 "f_geometry_column, styleName, styleQML, styleSLD, useAsDefault, description, owner, ui) "
                 "VALUES ('', '', ?, 'geom', ?, ?, '', 1, 'ForestMap', '', '')", (tabela, tabela, qml))
+    # tabela já conferida por _conferir_nome (lista fechada); valores vão por parâmetro
+    insercao = ('INSERT INTO "%s" (geom, fm_id, fm_rev, nome, descricao, origem, criado_em) '
+                'VALUES (?,?,?,?,?,?,?)' % tabela)  # nosec B608
     for f in feicoes:
         a = f.get("atributos", {})
-        cur.execute('INSERT INTO "%s" (geom, fm_id, fm_rev, nome, descricao, origem, criado_em) '
-                    'VALUES (?,?,?,?,?,?,?)' % tabela,
+        cur.execute(insercao,
                     (sqlite3.Binary(geometria_gpkg(f["geom"])), f.get("fm_id") or str(uuid.uuid4()),
                      f.get("fm_rev", 1), a.get("nome"), a.get("descricao"), a.get("origem"),
                      a.get("criado_em")))

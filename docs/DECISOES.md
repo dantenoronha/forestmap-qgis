@@ -1,0 +1,64 @@
+# Decisões — plugin ForestMap para o QGIS
+
+## Decididas pelo dono (não rediscutir)
+D1 só assinantes (o servidor decide; o plugin só mostra) · D2 GPL-2.0-or-later,
+repositório próprio, nada de código do app · D4 "Enviar ao celular" por
+mudança · D5 qualquer QGIS 3.x/4.x (só `qgis.PyQt`, só API do 3.0) · D6
+testador inicial: Dante · D7 envio em SIRGAS 2000 (EPSG:4674) · D8 Campo e
+Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
+
+## Tomadas na fase P1 (pela equipe, para o dono conferir)
+
+1. **Python 3.6 como piso.** O QGIS 3.0 no Windows traz Python 3.6: nada de
+   dataclasses, operador morsa, anotações de variável, `removeprefix`,
+   `fromisoformat`. Um teste de guarda (tests/test_guardas_codigo.py) confere.
+2. **Rede sem os atalhos 3.6+.** `blockingGet/blockingPost` só existem desde o
+   QGIS 3.6; o transporte usa `QgsNetworkAccessManager.instance()` com
+   `QEventLoop` e `QTimer` (tempo limite explícito), que existe desde o 3.0.
+3. **Cópia de trabalho separada da cópia-base.** O QGIS abre uma cópia
+   (`<projeto>.gpkg`) na pasta do perfil; a cópia-base (`base.gpkg`) nunca é
+   aberta para edição e serve só de referência da comparação.
+4. **Referência = cópia-base + o que já foi enviado.** Depois de um envio
+   aceito, a feição passa a ser comparada com o que foi enviado (não com a
+   base), e o próximo `alterar` leva `lote_anterior`. Assim um segundo envio
+   não repete o primeiro nem cria conflito consigo mesmo (contrato, seção 5).
+5. **Ids de feições novas lembrados por fid.** O plugin não grava `fm_id` na
+   camada do usuário; o id novo (uuid4) fica guardado em `envio.json` ligado ao
+   fid do QGIS. Comparar duas vezes dá o mesmo id (idempotência).
+   Limite conhecido: se o QGIS reaproveitar um fid de feição apagada, a nova
+   herdaria o id — raro em GeoPackage; a ver nos testes com o Dante.
+6. **Id do lote lembrado pelo conteúdo** (hash). Mesmo conteúdo = mesmo
+   `id_lote` e mesmo `criado_em`. Reenvio depois de a rede cair = mesmo id.
+7. **Camada nova recebe `fm_layer_id` proposto pelo plugin** (uuid4) já no
+   primeiro lote; depois de aceita, os lotes seguintes a referenciam por esse
+   id. As partes de um envio dividido repetem o cabeçalho `nova_camada`.
+8. **Camada do ForestMap enviada a OUTRO projeto** vai como camada nova
+   (projeto é reconhecido por id, P3).
+9. **Feição inválida (F12) não vira `apagar`.** Ela é recusada e listada; o
+   resto da camada segue no envio. Também vale para tipo diferente (F11) por
+   feição. Tipo da camada diferente da base recusa a camada inteira.
+10. **Campo novo sem valor não conta como mudança** (senão um campo vazio
+    acrescentado marcaria todas as feições como alteradas).
+11. **Comparação com tolerância:** coordenada 1e-9 grau (≈0,1 mm); número de
+    atributo `isclose(rel=1e-12, abs=1e-9)`; `True` ≠ `1`.
+12. **Camada protegida:** a marca oficial proposta é a tabela `fm_camadas`
+    (`protegida`); enquanto o app não grava, reserva por nome (`trilha*`,
+    `parcela*`, `arvore*`/`árvore*`) ou coluna `fm_protegida`. **A confirmar na P2.**
+13. **413:** o plugin monta de novo com metade do limite informado pelo
+    servidor e tenta uma vez.
+14. **401 depois de renovar:** as chaves são apagadas e a tela volta ao A
+    (nunca entra em laço).
+15. **Desconectar não depende da rede:** apaga do cofre sempre; avisar o
+    servidor é tentativa.
+16. **Atualizar com mudanças não enviadas:** pergunta antes ("Atualizar mesmo
+    assim?"). Lotes ainda "recebido" (não aplicados pelo celular) continuam
+    como referência até o app aplicá-los.
+17. **Modo demonstração** (`FORESTMAP_DEMO=1` ou 5 cliques no ícone do
+    "Sobre"): servidor falso + 4 projetos fictícios gravados pelo próprio
+    plugin em `<perfil>/forestmap_demo` (separado da pasta real). Tem
+    controles para trocar o estado da conta, forçar 1 conflito e simular o
+    celular sincronizando ("mudou").
+18. **Linha máxima do flake8 = 120** (o repositório do QGIS não exige 79).
+19. **Python puro no núcleo** testado com pytest; a ponte QGIS e a interface
+    NÃO rodaram nesta fase (regra P-4: não abrir o QGIS). Ficam para o
+    checklist do dono/Dante.
