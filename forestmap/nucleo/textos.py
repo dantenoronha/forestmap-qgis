@@ -1,0 +1,146 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""Todos os textos da tela num lugar só (prontos para tradução).
+
+Textos do mockup aprovado em 10/12/2026.
+"""
+
+NOME = "ForestMap"
+MENU_PAINEL = "Painel ForestMap"
+MENU_SOBRE = "Sobre o ForestMap…"
+
+# ---- Estado A: primeira vez -------------------------------------------------
+A_TITULO = "Seus dados de campo no QGIS"
+A_TEXTO = ("Conecte a sua conta do ForestMap para abrir pontos, trilhas, áreas "
+           "e inventários aqui, com as cores do app.")
+A_BOTAO = "Conectar pelo site do ForestMap"
+A_LINK_CODIGO = "Não abriu o navegador? Usar código"
+A_RODAPE = ("Nenhuma senha é digitada no QGIS. Você pode desconectar este "
+            "computador quando quiser.")
+A_COFRE = ("Na primeira vez o QGIS pede para criar uma senha mestra. Ela protege "
+           "o cofre de senhas do próprio QGIS, onde a chave de acesso fica guardada "
+           "neste computador. O ForestMap nunca vê essa senha.")
+
+AGUARDANDO_TITULO = "Continue no navegador"
+AGUARDANDO_TEXTO = ("Entre na sua conta no site e toque em \"Liberar\". "
+                    "Esta tela atualiza sozinha.")
+AGUARDANDO_CANCELAR = "Cancelar"
+
+CODIGO_TITULO = "Conectar com código"
+CODIGO_TEXTO = ("No site do ForestMap, em Conta › Conectar o QGIS, gere um código e "
+                "digite aqui. Só digite se foi VOCÊ quem abriu o QGIS agora.")
+CODIGO_BOTAO = "Conectar"
+CODIGO_INVALIDO = "O código tem 8 letras e números. Confira e tente de novo."
+
+# ---- Estado C: sem assinatura ----------------------------------------------
+C_TITULO = "Disponível para assinantes"
+C_TEXTO1 = ("Abrir os seus projetos no QGIS faz parte dos planos Campo e "
+            "Profissional do ForestMap.")
+C_TEXTO2 = ("Assine no app (Configurações › Conta e privacidade › Assinatura) e "
+            "volte aqui: é só tocar em Atualizar.")
+C_BOTAO_ASSINAR = "Como assinar"
+C_BOTAO_ATUALIZAR = "Atualizar"
+C_URL_ASSINAR = "https://forestmapgeo.com.br/"
+
+# ---- Estado E: assinatura terminou -----------------------------------------
+E_FAIXA = ("Sua assinatura terminou em {fim}. Seus dados ficam disponíveis para "
+           "baixar até {limite}.")
+E_ENVIO_DESLIGADO = "\"Enviar ao celular\" fica desligado."
+
+# ---- Tela principal ----------------------------------------------------------
+PILULA_ASSINANTE = "Assinante"
+ABA_PROJETOS = "Meus projetos"
+ABA_ENVIAR = "Enviar ao celular"
+BUSCAR = "Buscar projeto"
+RODAPE_PROJETOS = "Os dados vêm da última sincronização do celular."
+ESTE_COMPUTADOR = "Este computador: {nome}"
+DESCONECTAR = "Desconectar"
+CONECTADO_COMO = "Conectado como {email}"
+
+CARTAO_ATUALIZADO = "Atualizado {quando} · {aparelho}"
+CARTAO_MUDOU = "mudou"
+CARTAO_ABERTO = "✓ Aberto no QGIS"
+BOTAO_ABRIR = "Abrir no QGIS"
+BOTAO_ATUALIZAR = "Atualizar"
+SEM_PROJETO_TITULO = "Sem projeto"
+SEM_PROJETO_SUB = "Itens soltos, fora de projeto"
+HOJE = "hoje {hora}"
+ONTEM = "ontem {hora}"
+
+CONTAGENS = (
+    ("pontos", "ponto", "pontos"),
+    ("linhas", "linha", "linhas"),
+    ("trilhas", "trilha", "trilhas"),
+    ("areas", "área", "áreas"),
+    ("parcelas", "parcela", "parcelas"),
+    ("arvores", "árvore", "árvores"),
+)
+
+GRUPO_CAMADAS = "ForestMap — {projeto}"
+SO_LEITURA = "🔒 só leitura"
+
+ATUALIZAR_COM_PENDENCIA = ("A camada \"{camada}\" tem mudanças ainda não enviadas. "
+                           "Envie antes de atualizar, ou elas ficam só no QGIS.")
+
+# ---- Enviar ao celular -------------------------------------------------------
+ENVIAR_CAMADAS_ABERTAS = "Camadas abertas no QGIS:"
+SIT_NAO_ENVIADO = "Ainda não enviado · {resumo}"
+SIT_ENVIADO = "✓ Enviado · na sua conta · {hora}"
+SIT_ALTERADA = "Alterada depois do envio · {resumo}"
+SIT_CONFLITO = "Conflito em {n} · as duas versões estão no app"
+SIT_EVIDENCIA = "Evidência de campo · não é enviada"
+SIT_SEM_MUDANCA = "Sem mudanças"
+SIT_SEM_IDENTIDADE = "Sem a coluna fm_id · só vai como camada nova"
+SIT_RECUSADA = "Não pode ser enviada: {motivo}"
+SIT_AGUARDANDO = "Não enviado · tentar de novo"
+VAI_PARA = "Vai para:"
+DESTINO_SEM_PROJETO = "Sem projeto"
+DESTINO_NOVO = "Projeto novo…"
+DESTINO_NOVO_NOME = "Nome do projeto novo:"
+RESUMO = "Resumo: {resumo}"
+BOTAO_ENVIAR = "Enviar mudanças de {n} camada(s)"
+NOTA_LIXEIRA = ("Apagadas vão para a lixeira do app (30 dias). Nada é substituído "
+                "sem guardar a versão anterior.")
+CONFIRMAR_ENVIO = "Enviar agora?\n\n{resumo}"
+ENVIO_OK = "Enviado. As mudanças já estão na sua conta e aparecem no celular quando ele sincronizar."
+ENVIO_FALHOU_REDE = ("Sem conexão com o ForestMap. As mudanças ficam guardadas como "
+                     "\"não enviado\" e vão com o mesmo código na próxima tentativa.")
+FEICOES_RECUSADAS = "{n} feição(ões) não vão no envio:"
+
+NOVAS = ("nova", "novas")
+ALTERADAS = ("alterada", "alteradas")
+APAGADAS = ("apagada", "apagadas")
+NADA_A_ENVIAR = "nada a enviar"
+
+# ---- Erros do servidor -------------------------------------------------------
+ERRO_REDE = "Sem conexão com o ForestMap. Confira a internet e tente de novo."
+ERRO_ATUALIZAR_PLUGIN = ("Esta versão do plugin ficou velha. Atualize em "
+                         "Complementos › Gerenciar e instalar complementos.")
+ERRO_LIMITE = "Muitos pedidos seguidos. Espere um minuto e tente de novo."
+ERRO_SESSAO = "A conexão deste computador expirou. Conecte de novo."
+ERRO_GRANDE = "O envio ficou grande demais; ele foi dividido em partes menores."
+ERRO_SERVIDOR = "O ForestMap não respondeu como esperado ({codigo}). Tente mais tarde."
+
+# ---- Recusas do núcleo (F09, F11, F12, H) ----------------------------------
+RECUSA_PROTEGIDA = "trilhas gravadas e inventário chegam só para leitura"
+RECUSA_TIPO_CAMADA = ("o tipo de geometria mudou ({antes} → {agora}); "
+                      "envie como camada nova")
+RECUSA_SRC = "as coordenadas não estão em SIRGAS 2000 (EPSG:4674)"
+RECUSA_GEOM = "feição {fid}: {motivo}"
+RECUSA_TIPO_FEICAO = "tipo {tipo} numa camada de {camada}"
+GEOM_VAZIA = "geometria vazia"
+GEOM_INVALIDA = "geometria inválida"
+AVISO_ID_REPETIDO = "feição {fid} é cópia de outra (id repetido): vai como nova"
+AVISO_ID_DESCONHECIDO = "feição {fid} tem um id de fora desta camada: vai como nova"
+
+# ---- Sobre / demonstração --------------------------------------------------
+SOBRE_TITULO = "Sobre o ForestMap"
+SOBRE_TEXTO = ("ForestMap para o QGIS, versão {versao}.\n\n"
+               "Abre os projetos do app ForestMap no QGIS e manda de volta só as "
+               "mudanças. Exige conta ForestMap com assinatura ativa.\n\n"
+               "Copyright (C) 2026 Dante Noronha de Mello Franco.\n"
+               "Licença GPL versão 2 ou posterior.")
+DEMO_LIGADO = "Modo demonstração LIGADO (servidor falso, dados fictícios)."
+DEMO_DESLIGADO = "Modo demonstração desligado."
+DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
+DEMO_ESTADO = "Estado da conta (demonstração):"

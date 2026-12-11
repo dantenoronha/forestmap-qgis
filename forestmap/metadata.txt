@@ -1,0 +1,19 @@
+[general]
+name=ForestMap
+qgisMinimumVersion=3.0
+qgisMaximumVersion=4.99
+description=Open your ForestMap field projects in QGIS and send changes back to the phone.
+about=Connects QGIS to a ForestMap account (forestmapgeo.com.br). Open the projects synchronized by the ForestMap mobile app (points, lines, areas, GPS tracks, inventory plots and trees) with the app's symbology, and send back only the changes (create, edit, delete) made in editable layers. GPS tracks and forest inventory layers are read-only. REQUIRES a ForestMap account with an active subscription; the plugin talks to the ForestMap service at forestmapgeo.com.br. No password is typed in QGIS: the connection is authorized in the web browser and the access keys are kept in the QGIS authentication database.
+version=0.1.0
+author=Dante Noronha de Mello Franco
+email=dcflorestalltda@gmail.com
+homepage=https://forestmapgeo.com.br
+repository=A_DEFINIR
+tracker=A_DEFINIR
+tags=forestry,field,gps,geopackage,mobile,inventory,sync,web
+category=Web
+icon=icon.png
+experimental=True
+deprecated=False
+supportsQt6=True
+changelog=0.1.0 - first base version (demo mode only, no live service yet)
