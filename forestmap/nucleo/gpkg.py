@@ -85,6 +85,39 @@ def listar_camadas(caminho):
         _fechar(conexao)
 
 
+def limpar_estilos_inseguros(caminho):
+    """S1: na CÓPIA DE TRABALHO (nunca na cópia-base), apaga de layer_styles toda
+    linha cujo QML não passa em estilo_seguro. Devolve
+    {"ignoradas": [(tabela, motivo)], "sem_estilo": set(tabelas de feições sem estilo)}.
+    Quem chama aplica o estilo padrão às tabelas de "sem_estilo" e avisa das "ignoradas"."""
+    from .estilo_seguro import estilo_seguro
+    if not os.path.isfile(caminho):
+        raise IOError("arquivo não encontrado: %s" % caminho)
+    conexao = sqlite3.connect(caminho)
+    try:
+        cur = conexao.cursor()
+        cur.execute("SELECT table_name FROM gpkg_contents WHERE data_type = 'features'")
+        tabelas = set(r[0] for r in cur.fetchall())
+        ignoradas = []
+        com_estilo = set()
+        if _tabela_existe(cur, "layer_styles"):
+            cur.execute("SELECT rowid, f_table_name, styleQML FROM layer_styles ORDER BY rowid")
+            apagar = []
+            for rowid, tabela, qml in cur.fetchall():
+                ok, motivo = estilo_seguro(qml if isinstance(qml, str) else None)
+                if ok:
+                    com_estilo.add(tabela)
+                else:
+                    apagar.append(rowid)
+                    ignoradas.append((tabela, motivo))
+            for rowid in apagar:
+                cur.execute("DELETE FROM layer_styles WHERE rowid = ?", (rowid,))
+            conexao.commit()
+        return {"ignoradas": ignoradas, "sem_estilo": tabelas - com_estilo}
+    finally:
+        _fechar(conexao)
+
+
 _ORDEM_FAMILIA = {"Point": 0, "LineString": 1, "Polygon": 2}
 
 

@@ -4,7 +4,7 @@ import pytest
 
 from ajuda import Contador, F, base_pontos, copia, info_pontos, ponto
 from forestmap.nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor,
-                                      LimiteExcedido, SemAcesso, SemConexao, enviar_mudancas)
+                                      FilaCheia, LimiteExcedido, SemAcesso, SemConexao, enviar_mudancas)
 from forestmap.nucleo.comparar import EstadoCamada, comparar
 from forestmap.nucleo.lote import RegistroEnvio, fixar_destino_novo, montar_lotes
 from forestmap.nucleo.servidor_falso import ServidorFalso
@@ -285,6 +285,24 @@ def test_ordem_do_servidor_403_antes_de_413_e_de_400(mundo):
     with pytest.raises(ErroServidor) as e:
         cli.enviar_lote(lixo)
     assert e.value.codigo == 400 and e.value.dados["detalhe"] == "versao_formato"
+
+
+def test_s1_fila_cheia_nao_divide_e_vira_erro_proprio(mundo):
+    """413 "fila_cheia": dividir não adianta (é esperar o celular aplicar)."""
+    srv, cli, _ = mundo
+    srv.max_fila_lotes = 1
+    assert cli.enviar_lote(_lotes(1)[0])["situacao"] == "recebido"
+    with pytest.raises(FilaCheia) as e:
+        cli.enviar_lote(_lotes(2)[0])
+    assert e.value.dados == {"erro": "fila_cheia", "max_bytes": 200 * 1024 * 1024, "max_lotes": 1}
+    est, reg = EstadoCamada(), RegistroEnvio()
+    r = enviar_mudancas(cli, _comparador(3, est, Contador()), {"projeto_id": "p1"}, "PC",
+                        {"camada-pontos": est}, reg, _agora)
+    assert isinstance(r.erro, FilaCheia) and not r.dividiu
+    srv.aplicar_todos()                                   # o celular aplicou: libera a fila
+    r2 = enviar_mudancas(cli, _comparador(3, est, Contador()), {"projeto_id": "p1"}, "PC",
+                         {"camada-pontos": est}, reg, _agora)
+    assert r2.completo
 
 
 def test_lote_responde_aplicado_em(mundo):

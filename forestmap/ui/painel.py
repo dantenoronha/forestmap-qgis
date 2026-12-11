@@ -9,6 +9,7 @@ quando a assinatura terminou). Toda decisão de acesso vem do servidor (D1).
 import datetime
 import os
 import platform
+import sqlite3
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
 from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
@@ -17,8 +18,9 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFrame, QHBo
                                  QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
                                  QTabWidget, QVBoxLayout, QWidget)
 
-from ..nucleo import exemplo, painel_estado, pkce, textos
-from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, LimiteExcedido,
+from ..nucleo import exemplo, gpkg, painel_estado, pkce, textos
+from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
+                              LimiteExcedido,
                               SemAcesso, SemConexao, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
 from ..nucleo.copia_base import CopiaBase, ErroIntegridade
@@ -352,6 +354,8 @@ class PainelForestMap(QDockWidget):
             self._mostrar_aviso(textos.ERRO_ATUALIZAR_PLUGIN)
         elif isinstance(erro, LimiteExcedido):
             self._mostrar_aviso(textos.ERRO_LIMITE)
+        elif isinstance(erro, FilaCheia):
+            self._mostrar_aviso(textos.ERRO_FILA_CHEIA)
         elif isinstance(erro, ErroRede):
             self._mostrar_aviso(textos.ERRO_REDE)
         elif isinstance(erro, ErroServidor):
@@ -580,7 +584,23 @@ class PainelForestMap(QDockWidget):
             if not os.path.isfile(caminho):
                 self._desenhar_cartoes()
                 return False
-        ponte.abrir_projeto(caminho, nome, pid)
+        # S1: a simbologia do .gpkg é conferida ANTES de abrir; a que não for
+        # segura sai da cópia de trabalho (a cópia-base não muda). Sem conseguir
+        # conferir, não abre (o QGIS aplicaria o estilo sozinho).
+        try:
+            estilos = gpkg.limpar_estilos_inseguros(caminho)
+        except (sqlite3.Error, OSError) as erro:
+            self._log("erro ao conferir a simbologia: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
+            self._desenhar_cartoes()
+            return False
+        ponte.abrir_projeto(caminho, nome, pid, estilos["sem_estilo"])
+        if estilos["ignoradas"]:
+            nomes = dict((c["tabela"], c["nome"]) for c in gpkg.listar_camadas(caminho))
+            aviso = textos.aviso_estilo_ignorado([nomes.get(t, t) for t, _m in estilos["ignoradas"]])
+            self._log("simbologia ignorada por segurança: %s" % "; ".join(
+                "%s (%s)" % (t, m) for t, m in estilos["ignoradas"]), "Warning")
+            self._mostrar_aviso(aviso)
         self._log("projeto aberto: %s" % pid)
         self._desenhar_cartoes()
         return refeita

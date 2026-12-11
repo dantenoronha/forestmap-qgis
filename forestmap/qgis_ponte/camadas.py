@@ -12,9 +12,11 @@ Só API que existe desde o QGIS 3.0.
 """
 import json
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject,
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFillSymbol, QgsGeometry,
+                       QgsLineSymbol, QgsMarkerSymbol, QgsProject, QgsSingleSymbolRenderer, QgsSymbol,
                        QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
+from qgis.PyQt.QtGui import QColor
 
 from ..nucleo import gpkg, textos
 from ..nucleo.comparar import SRC_ENVIO, InfoCamada
@@ -28,7 +30,33 @@ PROP_FM_LAYER = "forestmap/fm_layer_id"
 
 
 # ---- abrir ---------------------------------------------------------------------------
-def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id):
+COR_PADRAO = (110, 110, 110)    # S1: cor neutra do estilo padrão do plugin
+LARGURA_PADRAO = 0.26           # mm: linha fina
+
+
+def aplicar_estilo_padrao(camada):
+    """S1: o estilo do plugin para camada sem simbologia (ou com ela ignorada por
+    segurança): linhas finas, cor neutra. Só API do QGIS 3.0."""
+    simbolo = QgsSymbol.defaultSymbol(camada.geometryType())
+    if simbolo is None:
+        return
+    simbolo.setColor(QColor(*COR_PADRAO))
+    if isinstance(simbolo, QgsLineSymbol):
+        simbolo.setWidth(LARGURA_PADRAO)
+    elif isinstance(simbolo, QgsFillSymbol):
+        simbolo.setColor(QColor(COR_PADRAO[0], COR_PADRAO[1], COR_PADRAO[2], 50))
+        borda = simbolo.symbolLayer(0)
+        if hasattr(borda, "setStrokeColor"):
+            borda.setStrokeColor(QColor(*COR_PADRAO))
+            borda.setStrokeWidth(LARGURA_PADRAO)
+    elif isinstance(simbolo, QgsMarkerSymbol):
+        simbolo.setSize(2.0)
+    camada.setRenderer(QgsSingleSymbolRenderer(simbolo))
+
+
+def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=()):
+    """`sem_estilo`: tabelas sem simbologia na cópia de trabalho (S1: a que não era
+    segura foi apagada antes de abrir) -> recebem o estilo padrão do plugin."""
     projeto = QgsProject.instance()
     raiz = projeto.layerTreeRoot()
     grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
@@ -43,6 +71,8 @@ def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id):
         camada.setCustomProperty(PROP_TABELA, c["tabela"])
         camada.setCustomProperty(PROP_FM_LAYER, c["fm_layer_id"])
         camada.setCustomProperty(PROP_PROTEGIDA, 1 if c["protegida"] else 0)
+        if c["tabela"] in sem_estilo:
+            aplicar_estilo_padrao(camada)
         if c["protegida"]:
             camada.setReadOnly(True)
             camada.setName("%s %s" % (c["nome"], textos.SO_LEITURA))
@@ -182,7 +212,14 @@ def ler_camada(camada, chave, vinculada_a=None):
 
 def ler_base(caminho_base, tabela):
     """Feições da cópia-base, lidas e reprojetadas do mesmo jeito que a camada."""
-    camada = QgsVectorLayer("%s|layername=%s" % (caminho_base, tabela), "base", "ogr")
+    # S1: a cópia-base só serve para ler feições: abre SEM carregar a simbologia
+    # dela (o arquivo não muda; só o QML dele não é aplicado).
+    uri = "%s|layername=%s" % (caminho_base, tabela)
+    try:
+        opcoes = QgsVectorLayer.LayerOptions(False, False)   # loadDefaultStyle, readExtentFromXml
+        camada = QgsVectorLayer(uri, "base", "ogr", opcoes)
+    except (AttributeError, TypeError):  # pragma: no cover  (API muito antiga)
+        camada = QgsVectorLayer(uri, "base", "ogr", False)
     if not camada.isValid():
         return None, None
     info, feicoes = ler_camada(camada, "base")

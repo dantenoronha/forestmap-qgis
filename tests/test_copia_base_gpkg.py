@@ -111,6 +111,37 @@ def _exemplo(caminho):
     ])
 
 
+def test_s1_estilo_inseguro_sai_da_copia_de_trabalho_e_a_base_nao_muda(tmp_path):
+    origem = str(tmp_path / "origem.gpkg")
+    _exemplo(origem)
+    con = sqlite3.connect(origem)
+    perigoso = gpkg.QML_PONTO.replace(
+        "</renderer-v2>", "</renderer-v2><editforminitcode>import os</editforminitcode>")
+    con.execute("UPDATE layer_styles SET styleQML = ? WHERE f_table_name = 'pontos'", (perigoso,))
+    con.execute("UPDATE layer_styles SET styleQML = ? WHERE f_table_name = 'areas'",
+                (gpkg.QML_AREA.replace("</qgis>", "<attributeactions/></qgis>"),))
+    con.commit()
+    con.close()
+    with open(origem, "rb") as f:
+        dados = f.read()
+    cb = CopiaBase(str(tmp_path / "perfil"))
+    cb.gravar_base("p1", dados, "Fazenda")
+    trabalho = cb.criar_copia_trabalho("p1", "Fazenda")
+    r = gpkg.limpar_estilos_inseguros(trabalho)
+    assert sorted(t for t, _m in r["ignoradas"]) == ["areas", "pontos"]
+    assert all(m for _t, m in r["ignoradas"])
+    assert r["sem_estilo"] == {"areas", "pontos"}          # recebem o estilo padrão do plugin
+    con = sqlite3.connect(trabalho)
+    restantes = [x[0] for x in con.execute("SELECT f_table_name FROM layer_styles")]
+    con.close()
+    assert restantes == ["trilhas"]                         # o estilo seguro fica
+    with open(cb.caminho_base("p1"), "rb") as f:
+        assert f.read() == dados                            # a cópia-base não muda
+    # de novo (cópia já limpa): nada a ignorar, as mesmas sem estilo
+    r2 = gpkg.limpar_estilos_inseguros(trabalho)
+    assert r2 == {"ignoradas": [], "sem_estilo": {"areas", "pontos"}}
+
+
 def test_gravar_e_listar_camadas(tmp_path):
     caminho = str(tmp_path / "exemplo.gpkg")
     _exemplo(caminho)

@@ -73,6 +73,11 @@ class GrandeDemais(ErroServidor):
     pass
 
 
+class FilaCheia(ErroServidor):
+    """S1: 413 "fila_cheia" — há envios demais esperando o celular aplicar.
+    Dividir não adianta: é esperar o app aplicar e tentar de novo."""
+
+
 class AtualizePlugin(ErroServidor):
     pass
 
@@ -146,8 +151,11 @@ class Cliente(object):
             if autenticado:
                 self.cofre.apagar()     # recusada mesmo depois de renovar: volta ao estado A
             raise SemConexao(401, resposta.json())
+        dados = resposta.json()
+        if resposta.codigo == 413 and dados.get("erro") == "fila_cheia":
+            raise FilaCheia(413, dados)
         classe = ERROS_POR_CODIGO.get(resposta.codigo, ErroServidor)
-        raise classe(resposta.codigo, resposta.json())
+        raise classe(resposta.codigo, dados)
 
     def _guardar_chaves(self, dados):
         agora = self.relogio()

@@ -14,6 +14,16 @@ def test_botao_enviar_singular_e_plural():
     assert textos.botao_enviar(1, tem_mudancas=True) == "Enviar mudanças de 1 camada"
 
 
+def test_s1_aviso_de_estilo_ignorado_e_fila_cheia():
+    assert textos.aviso_estilo_ignorado(["Pontos"]) == (
+        "A simbologia de Pontos foi ignorada por segurança; a camada abriu com o estilo padrão.")
+    assert textos.aviso_estilo_ignorado(["Pontos", "Áreas", "Pontos"]) == (
+        "A simbologia de Pontos, Áreas foi ignorada por segurança; as camadas abriram com o estilo padrão.")
+    assert textos.aviso_estilo_ignorado([]) == ""
+    assert textos.ERRO_FILA_CHEIA == ("Há envios esperando o celular aplicar; abra o app no celular e "
+                                      "tente de novo.")
+
+
 def test_feicoes_recusadas_singular_e_plural():
     assert textos.feicoes_recusadas(1) == "1 feição não vai no envio:"
     assert textos.feicoes_recusadas(3) == "3 feições não vão no envio:"

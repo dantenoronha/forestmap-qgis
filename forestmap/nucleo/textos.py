@@ -126,6 +126,11 @@ ERRO_GRANDE = "O envio ficou grande demais; ele foi dividido em partes menores."
 ERRO_ARQUIVO_EM_USO = ("O arquivo do projeto ainda está em uso no QGIS. Espere alguns segundos e "
                        "toque em Atualizar de novo.")
 ERRO_SERVIDOR = "O ForestMap não respondeu como esperado ({codigo}). Tente mais tarde."
+ERRO_FILA_CHEIA = ("Há envios esperando o celular aplicar; abra o app no celular e tente de novo.")
+AVISO_ESTILO_UMA = ("A simbologia de {camadas} foi ignorada por segurança; a camada abriu com o "
+                    "estilo padrão.")
+AVISO_ESTILO_VARIAS = ("A simbologia de {camadas} foi ignorada por segurança; as camadas abriram com o "
+                       "estilo padrão.")
 
 # ---- Recusas do núcleo (F09, F11, F12, H) ----------------------------------
 RECUSA_PROTEGIDA = "trilhas gravadas e inventário chegam só para leitura"
@@ -151,6 +156,18 @@ DEMO_DESLIGADO = "Modo demonstração desligado."
 DEMO_ALTERNAR = "O modo demonstração vai ligar/desligar quando esta janela fechar."
 DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
 DEMO_ESTADO = "Estado da conta (demonstração):"
+
+
+def aviso_estilo_ignorado(nomes):
+    """S1: um aviso só, em linguagem simples, com o nome das camadas (sem repetir)."""
+    unicos = []
+    for n in nomes:
+        if n not in unicos:
+            unicos.append(n)
+    if not unicos:
+        return ""
+    modelo = AVISO_ESTILO_UMA if len(unicos) == 1 else AVISO_ESTILO_VARIAS
+    return modelo.format(camadas=", ".join(unicos))
 
 
 def botao_enviar(n, tem_mudancas=True):

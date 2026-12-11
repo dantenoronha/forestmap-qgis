@@ -169,6 +169,8 @@ class ServidorFalso(object):
         self.versao_minima = "0.1.0"
         self.max_mudancas = 5000
         self.max_bytes = 20 * 1024 * 1024
+        self.max_fila_lotes = 2000              # S1: teto da fila (lotes ainda "recebido")
+        self.max_fila_bytes = 200 * 1024 * 1024
         self.limite_pedidos = None    # 429 depois de N pedidos
         self.ttl_chave = 3600
         self.ttl_renovacao = 90 * 86400
@@ -440,7 +442,7 @@ class ServidorFalso(object):
 
     def _receber_lote(self, bruto):
         """Ordem do servidor: (426, chave, liberado já passaram) -> tamanho (413) ->
-        estrutura (400) -> já recebido (409) -> aceito (202)."""
+        estrutura (400) -> já recebido (409) -> fila cheia (413, S1) -> aceito (202)."""
         if len(bruto) > self.max_bytes:
             return self._grande_demais()
         try:
@@ -457,9 +459,13 @@ class ServidorFalso(object):
             dados = self._situacao(self.lotes[id_lote])
             dados["ja_recebido"] = True
             return _ok(dados, 409)
+        fila = [lt for lt in self.lotes.values() if lt["situacao"] == "recebido"]
+        if (len(fila) + 1 > self.max_fila_lotes
+                or sum(lt.get("bytes", 0) for lt in fila) + len(bruto) > self.max_fila_bytes):
+            return _erro(413, erro="fila_cheia", max_bytes=self.max_fila_bytes, max_lotes=self.max_fila_lotes)
         self._ordem += 1
         lote = {"id_lote": id_lote, "situacao": "recebido", "ordem": self._ordem, "conflitos": 0,
-                "motivo": None, "aplicado_em": None, "corpo": corpo}
+                "motivo": None, "aplicado_em": None, "corpo": corpo, "bytes": len(bruto)}
         if self.conflitos_proximo_lote:
             lote["situacao"] = "aplicado_com_conflito"
             lote["conflitos"] = self.conflitos_proximo_lote

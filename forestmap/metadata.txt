@@ -4,7 +4,7 @@ qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 description=Open your ForestMap field projects in QGIS and send changes back to the phone.
 about=Connects QGIS to a ForestMap account (forestmapgeo.com.br). Open the projects synchronized by the ForestMap mobile app (points, lines, areas, GPS tracks, inventory plots and trees) with the app's symbology, and send back only the changes (create, edit, delete) made in editable layers. GPS tracks and forest inventory layers are read-only. REQUIRES a ForestMap account with an active subscription; the plugin talks to the ForestMap service at forestmapgeo.com.br. No password is typed in QGIS: the connection is authorized in the web browser and the access keys are kept in the QGIS authentication database.
-version=0.1.5
+version=0.1.6
 author=Dante Noronha de Mello Franco
 email=dcflorestalltda@gmail.com
 homepage=https://forestmapgeo.com.br
@@ -16,7 +16,8 @@ icon=icon.png
 experimental=True
 deprecated=False
 supportsQt6=True
-changelog=0.1.5 - links to the source code repository and to the issue tracker
+changelog=0.1.6 - security: styles embedded in the GeoPackage are checked before the layer opens; clear message when there are changes still waiting for the phone
+    0.1.5 - links to the source code repository and to the issue tracker
     0.1.4 - ready for the real ForestMap service (contract confirmed): a new project created from QGIS carries one id proposed by the plugin, the same in every part and on resend after a network drop; "Nothing to send" button when nothing changed; demo mode follows the real service rules
     0.1.3 - a pasted copy of a ForestMap feature, once sent, no longer comes back as "new + deleted" on every check; real singular/plural in the panel ("1 layer" / "N layers"); GeoPackage key rule (fid autoincrement) documented for the app
     0.1.2 - layers from another ForestMap project start unchecked when sending to a different project; "N conflict(s) to resolve in the app" stays until resolved; demo no longer marks open projects as changed after restarting; panel with its own look (tabs, search, check boxes, lists, scroll bars, combos) in any QGIS theme

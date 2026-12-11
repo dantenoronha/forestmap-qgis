@@ -45,6 +45,10 @@
 13. **7** — limites confirmados; mais 60 pedidos/min por IP nas rotas sem chave.
 14. **3.2** — `id` de projeto: o formato do app (`<micros>` ou
     `<micros>_<hex8>`), o uuid de um projeto criado pelo QGIS ou `sem_projeto`.
+15. **S1 (segurança, 11/12/2026, Worker `3bc1ae43`)** — teto de armazenamento por
+    conta, separado da cota do plano: lotes ainda `recebido` somam no máximo
+    200 MB ou 2.000 (413 `fila_cheia`, ver 4.1) e o `.gpkg` do QGIS, 300
+    projetos ou 2 GB (413 `espaco_do_qgis`, rota do app, ver 9).
 
 ## 1. Base
 
@@ -225,6 +229,10 @@ Corpo: um LOTE (seção 5). Ordem de conferência: 426 → 401 → 403 (conta n�
   "motivo": null, "aplicado_em": null, "ja_recebido": true }` — o mesmo
   `id_lote` já tinha sido aceito nesta conta (reenvio depois de a rede cair);
   o lote guardado NÃO muda. **O plugin trata como sucesso.**
+- **413 `{ "erro": "fila_cheia", "max_bytes": 209715200, "max_lotes": 2000 }`** (S1) —
+  há envios demais esperando o celular aplicar. Conferido DEPOIS do 409 (um reenvio
+  já aceito continua sucesso). O plugin NÃO divide: avisa "Há envios esperando o
+  celular aplicar; abra o app no celular e tente de novo."
 - 400 `{ "erro": "formato_invalido", "detalhe": "<campo>" }`, 401, 403, 413,
   426, 429 (seção 6).
 
@@ -334,6 +342,7 @@ Exemplos reais: `tests/lotes_de_ouro/` (gerados pelo montador do plugin).
 | 405 | `{ "erro": "metodo" }` | mensagem de erro |
 | 409 | ver 4.1 | só em lotes: reenvio já aceito = sucesso |
 | 413 | `{ "erro": "grande_demais", "max_mudancas": 5000, "max_bytes": 20971520 }` | divide em partes menores e reenvia (ids novos para as partes novas) |
+| 413 | `{ "erro": "fila_cheia", "max_bytes": 209715200, "max_lotes": 2000 }` (S1) | NÃO divide; aviso "abra o app no celular e tente de novo" |
 | 426 | `{ "erro": "atualize_o_plugin", "minima": "0.1.4" }` | aviso "atualize o plugin"; nada é enviado |
 | 429 | `{ "erro": "limite", "tentar_em": 60 }` | aviso; não repete sozinho |
 | 503 | `{ "erro": "desligado" }` | mensagem de erro (servidor ainda não ligado) |
@@ -361,5 +370,9 @@ Com o token do Firebase da conta (e-mail verificado), nunca com a chave do QGIS:
 - App (`/qgis/app/*`): `estado`, `gpkg/pedir-envio`, `gpkg/confirmar`,
   `gpkg/remover`, `lotes/pendentes`, `lotes/baixar`, `lotes/marcar`,
   `lotes/abertos`.
+  S1: `gpkg/pedir-envio` (e `gpkg/confirmar`) respondem 413
+  `{ "erro": "espaco_do_qgis", "max_projetos": 300, "max_bytes": 2147483648 }` quando o
+  `.gpkg` do QGIS da conta passaria de 300 projetos ou 2 GB (o app desiste em silêncio
+  e tenta na próxima volta; nota para a P2). Não é a cota do plano.
 O detalhe fica com o servidor (repositório do app); aqui só para saber que
 existem.

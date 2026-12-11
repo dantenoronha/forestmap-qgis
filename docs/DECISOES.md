@@ -144,3 +144,17 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     pelo código real (`tests/gerar_lotes_de_ouro.py`); o Worker e o app (P2)
     testam contra eles. Camada do ForestMap enviada a outro projeto: feições
     com `fm_id` NOVO (o da original não viaja). Um teste regera e compara.
+36. **(S1, segurança) Estilo seguro antes de abrir.** O QGIS aplica sozinho a
+    simbologia guardada no `.gpkg` (tabela `layer_styles`), e um estilo pode
+    levar código Python de formulário ou ações. Antes de abrir (e no Atualizar),
+    o plugin confere cada estilo da CÓPIA DE TRABALHO com uma LISTA DE PERMITIDOS
+    (`nucleo/estilo_seguro.py`: só simbologia simples, rótulos, opacidade e nome
+    de campo; nada de "python", de DOCTYPE fora do padrão do QGIS, de ENTITY ou
+    de XML que não abre). O que não passa sai da cópia de trabalho e a camada
+    abre com o estilo padrão do plugin (linhas finas, cor neutra), com um aviso
+    só. A cópia-base e o envio não mudam; a cópia-base é lida sem carregar estilo
+    nenhum. Sem conseguir conferir, o projeto não abre.
+37. **(S1) Fila cheia.** O servidor recusa lote novo quando há envios demais
+    esperando o celular aplicar (413 `fila_cheia`). O plugin não divide (não
+    adianta) e diz: "Há envios esperando o celular aplicar; abra o app no
+    celular e tente de novo." O reenvio de um lote já aceito continua sucesso.
