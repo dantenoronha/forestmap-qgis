@@ -15,9 +15,17 @@ Funciona no QGIS 3.0 ou mais novo, inclusive no QGIS 4.
 
 ## Estado
 
-Fase P1 (base): o plugin ainda não fala com o servidor real. O modo
+Experimental. O contrato com o servidor está confirmado (`docs/CONTRATO_API.md`),
+mas o servidor do ForestMap para o QGIS ainda não está no ar. O modo
 demonstração (variável de ambiente `FORESTMAP_DEMO=1`, ou 5 cliques em
 "Sobre") usa um servidor falso e um projeto de exemplo com dados fictícios.
+
+## Código e problemas
+
+- Código: https://github.com/dantenoronha/forestmap-qgis
+- Relatar um problema: https://github.com/dantenoronha/forestmap-qgis/issues
+  (diga a versão do plugin e do QGIS e o que aconteceu; nunca cole chave,
+  código de conexão ou senha).
 
 ## Estrutura
 

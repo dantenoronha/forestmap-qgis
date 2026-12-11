@@ -14,4 +14,9 @@ the QGIS authentication database.
 
 Works with QGIS 3.0 or newer, including QGIS 4.
 
+- Source code: https://github.com/dantenoronha/forestmap-qgis
+- Report a problem: https://github.com/dantenoronha/forestmap-qgis/issues
+  (tell the plugin and QGIS versions and what happened; never paste access
+  keys, connection codes or passwords).
+
 License: GPL-2.0-or-later. Copyright (C) 2026 Dante Noronha de Mello Franco.
