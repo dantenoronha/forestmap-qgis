@@ -12,7 +12,7 @@ import platform
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
 from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
-from qgis.PyQt.QtGui import QDesktopServices, QPixmap
+from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout, QInputDialog,
                                  QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
                                  QTabWidget, QVBoxLayout, QWidget)
@@ -134,7 +134,11 @@ class PainelForestMap(QDockWidget):
     def _montar_interface(self):
         corpo = QWidget()
         corpo.setObjectName("fmCorpo")
-        corpo.setStyleSheet(estilo.FOLHA)
+        try:
+            icones = estilo.gravar_icones(os.path.join(QgsApplication.qgisSettingsDirPath(), "forestmap_estilo"))
+        except OSError:
+            icones = ""   # sem os ícones a caixa marcada fica só verde cheia (ainda legível)
+        corpo.setStyleSheet(estilo.folha(icones))
         caixa = QVBoxLayout(corpo)
         caixa.setContentsMargins(8, 8, 8, 8)
 
@@ -216,7 +220,7 @@ class PainelForestMap(QDockWidget):
         textos_col.addWidget(email)
         caixa.addLayout(textos_col, 1)
         pilula = _rotulo(textos.PILULA_ASSINANTE, "fmPilula", quebra=False)
-        caixa.addWidget(pilula)
+        caixa.addWidget(pilula, 0, enum(Qt, "AlignmentFlag", "AlignVCenter"))  # pílula baixa, como no mockup
         return caixa, nome, email, pilula
 
     def _montar_tela_c(self):
@@ -266,6 +270,12 @@ class PainelForestMap(QDockWidget):
         c = QVBoxLayout(aba)
         self.busca = QLineEdit()
         self.busca.setPlaceholderText(textos.BUSCAR)
+        paleta = self.busca.palette()
+        if hasattr(QPalette, "ColorRole") and hasattr(QPalette.ColorRole, "PlaceholderText"):
+            paleta.setColor(QPalette.ColorRole.PlaceholderText, QColor(estilo.COR["suave"]))
+        elif hasattr(QPalette, "PlaceholderText"):   # Qt5 >= 5.12; no 5.9 fica o do tema
+            paleta.setColor(QPalette.PlaceholderText, QColor(estilo.COR["suave"]))
+        self.busca.setPalette(paleta)
         self.busca.textChanged.connect(self._desenhar_cartoes)
         c.addWidget(self.busca)
         rolagem = QScrollArea()
