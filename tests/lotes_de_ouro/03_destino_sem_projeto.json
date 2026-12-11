@@ -1,0 +1,63 @@
+{
+  "camadas": [
+    {
+      "fm_layer_id": "pontos",
+      "mudancas": [
+        {
+          "atributos": {
+            "descricao": null,
+            "nome": "Ponto novo"
+          },
+          "fm_id": "6f230ea8-c958-43e0-ba73-4759214456d2",
+          "geometria": {
+            "coordinates": [
+              -55.44,
+              -11.83
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "nome": "Nascente do córrego"
+          },
+          "fm_id": "1733900000000001_00000001",
+          "fm_rev_base": 3,
+          "geometria": null,
+          "lote_anterior": null,
+          "op": "alterar"
+        },
+        {
+          "atributos": {},
+          "fm_id": "1733900000000003_00000003",
+          "fm_rev_base": 7,
+          "geometria": {
+            "coordinates": [
+              -55.4501,
+              -11.8401
+            ],
+            "type": "Point"
+          },
+          "lote_anterior": null,
+          "op": "alterar"
+        },
+        {
+          "fm_id": "1733900000000002_00000002",
+          "fm_rev_base": 1,
+          "lote_anterior": null,
+          "op": "apagar"
+        }
+      ]
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "sem_projeto": true
+  },
+  "id_lote": "a9a55257-2a0f-4cc5-8957-fc2bd1dc07d2",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}

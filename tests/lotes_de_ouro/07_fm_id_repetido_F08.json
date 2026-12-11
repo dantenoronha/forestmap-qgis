@@ -1,0 +1,33 @@
+{
+  "camadas": [
+    {
+      "fm_layer_id": "pontos",
+      "mudancas": [
+        {
+          "atributos": {
+            "descricao": null,
+            "nome": "Porteira"
+          },
+          "fm_id": "1c2cb595-b664-400a-a334-e0e80714bcce",
+          "geometria": {
+            "coordinates": [
+              -55.3,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        }
+      ]
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "ba7d6e67-16a9-480a-a9a2-48a59da1eed1",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}

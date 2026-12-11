@@ -1,0 +1,16 @@
+{
+  "arquivos": {
+    "01_criar_alterar_apagar.json": "projeto existente: 1 criar, 2 alterar (atributo e geometria), 1 apagar",
+    "02_camada_nova.json": "camada criada no QGIS: nova_camada com fm_layer_id uuid4 proposto pelo plugin",
+    "03_destino_sem_projeto.json": "destino 'Sem projeto' ({sem_projeto: true})",
+    "04_destino_novo_projeto.json": "destino projeto NOVO (E6): novo_projeto_nome + novo_projeto_id uuid4 proposto pelo plugin",
+    "05_dividido_parte1.json": "envio dividido em 2 partes (5 mudancas, max 3): cada parte e um lote independente; as duas repetem o cabecalho nova_camada com o MESMO fm_layer_id",
+    "05_dividido_parte2.json": "envio dividido em 2 partes (5 mudancas, max 3): cada parte e um lote independente; as duas repetem o cabecalho nova_camada com o MESMO fm_layer_id",
+    "06_camada_protegida_defeito_F13.json": "SIMULA plugin com defeito (F13): alterar numa trilha gravada; o Worker aceita, o app ignora e registra",
+    "07_fm_id_repetido_F08.json": "copia colada no QGIS com o fm_id da original (F08): vai como criar com fm_id NOVO; a original fica",
+    "08_geometria_invalida_F12.json": "F12: a feicao invalida (fid 30) foi RECUSADA no plugin e NAO esta no lote; so a valida vai",
+    "09_versao_formato_2_F16.json": "F16: versao_formato 2 (plugin mais novo que o app): o Worker aceita (>= 1); app antigo deixa esperando",
+    "10_camada_do_forestmap_outro_projeto.json": "camada do ForestMap para OUTRO projeto: nova_camada; fm_id NOVO em cada feicao (o da original nao viaja)"
+  },
+  "o_que_e": "Lotes montados pelo codigo REAL do plugin (tests/gerar_lotes_de_ouro.py). Dados, nao codigo. Todos tem estrutura valida: o Worker responde 202 a cada um."
+}

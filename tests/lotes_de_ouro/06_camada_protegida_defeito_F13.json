@@ -1,0 +1,38 @@
+{
+  "camadas": [
+    {
+      "fm_layer_id": "trilha_1733900000000002",
+      "mudancas": [
+        {
+          "atributos": {},
+          "fm_id": "1733900000000020_00000014",
+          "fm_rev_base": 1,
+          "geometria": {
+            "coordinates": [
+              [
+                -55.47,
+                -11.86
+              ],
+              [
+                -55.455,
+                -11.85
+              ]
+            ],
+            "type": "LineString"
+          },
+          "lote_anterior": null,
+          "op": "alterar"
+        }
+      ]
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "1e293368-1a9c-4064-ad43-b397fd38b466",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}

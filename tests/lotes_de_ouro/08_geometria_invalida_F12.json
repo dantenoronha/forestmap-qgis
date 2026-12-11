@@ -1,0 +1,33 @@
+{
+  "camadas": [
+    {
+      "fm_layer_id": "pontos",
+      "mudancas": [
+        {
+          "atributos": {
+            "descricao": null,
+            "nome": "Valido"
+          },
+          "fm_id": "47944bb2-47c8-4d93-9f6a-031a79d77061",
+          "geometria": {
+            "coordinates": [
+              -55.21,
+              -11.61
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        }
+      ]
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "eacbc005-f920-4793-998c-75ba06ae52f1",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}

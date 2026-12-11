@@ -1,0 +1,70 @@
+{
+  "camadas": [
+    {
+      "mudancas": [
+        {
+          "atributos": {
+            "nome": "P4"
+          },
+          "fm_id": "2f2a96df-c408-4899-a515-32fd68e75d91",
+          "geometria": {
+            "coordinates": [
+              -55.296,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "nome": "P1"
+          },
+          "fm_id": "3b1bb601-9e65-4300-852d-5370405d8a1b",
+          "geometria": {
+            "coordinates": [
+              -55.299,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "nome": "P5"
+          },
+          "fm_id": "89b28a53-060b-4e19-b35b-c73482628f78",
+          "geometria": {
+            "coordinates": [
+              -55.294999999999995,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        }
+      ],
+      "nova_camada": {
+        "campos": [
+          {
+            "nome": "nome",
+            "tipo": "texto"
+          }
+        ],
+        "fm_layer_id": "a1fbf0ca-70eb-469e-a1c6-e34a92b13279",
+        "nome": "Pontos de apoio",
+        "tipo_geometria": "Point"
+      }
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "8ef4bc01-9943-4f43-9773-26c6f9e4b480",
+  "parte": 1,
+  "total_partes": 2,
+  "versao_formato": 1
+}

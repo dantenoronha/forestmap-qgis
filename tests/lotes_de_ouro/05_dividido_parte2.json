@@ -1,0 +1,56 @@
+{
+  "camadas": [
+    {
+      "mudancas": [
+        {
+          "atributos": {
+            "nome": "P3"
+          },
+          "fm_id": "c72bd515-7218-4ceb-b61a-7d1f3edc74ee",
+          "geometria": {
+            "coordinates": [
+              -55.297,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "nome": "P2"
+          },
+          "fm_id": "d97d8e19-2d11-4d78-9a34-21eda1093f1f",
+          "geometria": {
+            "coordinates": [
+              -55.297999999999995,
+              -11.7
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        }
+      ],
+      "nova_camada": {
+        "campos": [
+          {
+            "nome": "nome",
+            "tipo": "texto"
+          }
+        ],
+        "fm_layer_id": "a1fbf0ca-70eb-469e-a1c6-e34a92b13279",
+        "nome": "Pontos de apoio",
+        "tipo_geometria": "Point"
+      }
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "c842febe-f379-4792-9a34-b4c7e26aca03",
+  "parte": 2,
+  "total_partes": 2,
+  "versao_formato": 1
+}

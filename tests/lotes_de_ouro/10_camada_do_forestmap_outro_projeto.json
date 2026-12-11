@@ -1,0 +1,77 @@
+{
+  "camadas": [
+    {
+      "mudancas": [
+        {
+          "atributos": {
+            "descricao": "casa",
+            "nome": "Sede"
+          },
+          "fm_id": "3a769d21-188d-4354-a04f-2632a204d2fe",
+          "geometria": {
+            "coordinates": [
+              -55.45,
+              -11.84
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "descricao": null,
+            "nome": "Porteira"
+          },
+          "fm_id": "ada045c1-b305-47d9-9108-17def5c474ed",
+          "geometria": {
+            "coordinates": [
+              -55.46,
+              -11.85
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "descricao": "olho d'água",
+            "nome": "Nascente"
+          },
+          "fm_id": "be1b6bcc-c9f8-4f82-9680-13bb76917d0f",
+          "geometria": {
+            "coordinates": [
+              -55.47,
+              -11.86
+            ],
+            "type": "Point"
+          },
+          "op": "criar"
+        }
+      ],
+      "nova_camada": {
+        "campos": [
+          {
+            "nome": "nome",
+            "tipo": "texto"
+          },
+          {
+            "nome": "descricao",
+            "tipo": "texto"
+          }
+        ],
+        "fm_layer_id": "814cfbec-ce56-4f1a-beac-c1265b61b997",
+        "nome": "Pontos",
+        "tipo_geometria": "Point"
+      }
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000001_0e0f1011"
+  },
+  "id_lote": "63f8b94a-75d9-415a-bc7d-7a8076ae7806",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}

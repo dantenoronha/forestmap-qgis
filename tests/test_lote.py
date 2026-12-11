@@ -185,6 +185,34 @@ def test_registro_vai_e_volta_em_dict():
     assert RegistroEnvio.de_dict(json.loads(json.dumps(reg.para_dict()))).para_dict() == reg.para_dict()
 
 
+def test_lotes_de_ouro_batem():
+    """P3a 0.4/G: o montador de hoje gera EXATAMENTE os lotes de ouro gravados
+    (o Worker e o app testam contra eles). Mudou de propósito -> regravar."""
+    import os
+    import gerar_lotes_de_ouro as ouro
+    casos = ouro.casos()
+    assert len(casos) == 11
+    nomes = set()
+    for nome, conteudo, _nota in casos:
+        nomes.add(nome)
+        with open(os.path.join(ouro.PASTA, nome), encoding="utf-8") as f:
+            assert json.load(f) == conteudo, nome
+    gravados = set(n for n in os.listdir(ouro.PASTA) if n.endswith(".json") and n != "LEIAME.json")
+    assert gravados == nomes
+    # o que a P2 precisa saber, conferido no lote real:
+    por_nome = dict((n, c) for n, c, _ in casos)
+    outro = por_nome["10_camada_do_forestmap_outro_projeto.json"]["camadas"][0]
+    assert "nova_camada" in outro
+    assert all(not m["fm_id"].startswith("1733") for m in outro["mudancas"])   # fm_id NOVO
+    assert all("fm_id" not in m["atributos"] for m in outro["mudancas"])
+    novo = por_nome["04_destino_novo_projeto.json"]["destino"]
+    assert set(novo) == {"novo_projeto_nome", "novo_projeto_id"}
+    p1, p2 = por_nome["05_dividido_parte1.json"], por_nome["05_dividido_parte2.json"]
+    assert p1["id_lote"] != p2["id_lote"]
+    assert (p1["camadas"][0]["nova_camada"]["fm_layer_id"]
+            == p2["camadas"][0]["nova_camada"]["fm_layer_id"])
+
+
 def test_p1d_copia_colada_depois_de_enviada_fica_enviada():
     """P1d (achado no QGIS): a cópia colada leva o fm_id da original. O 1º envio manda
     "criar" com id novo; na comparação seguinte ela tem de casar com esse id lembrado —

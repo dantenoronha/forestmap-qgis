@@ -1,0 +1,102 @@
+{
+  "camadas": [
+    {
+      "mudancas": [
+        {
+          "atributos": {
+            "area_ha": 12.5,
+            "talhao": "T1"
+          },
+          "fm_id": "3341d056-02b8-4955-b240-f906af0450f0",
+          "geometria": {
+            "coordinates": [
+              [
+                [
+                  -55.4,
+                  -11.8
+                ],
+                [
+                  -55.399,
+                  -11.8
+                ],
+                [
+                  -55.399,
+                  -11.799000000000001
+                ],
+                [
+                  -55.4,
+                  -11.799000000000001
+                ],
+                [
+                  -55.4,
+                  -11.8
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "op": "criar"
+        },
+        {
+          "atributos": {
+            "area_ha": 8.25,
+            "talhao": "T2"
+          },
+          "fm_id": "b48a4909-3e2e-4287-b2a1-d1f9630db024",
+          "geometria": {
+            "coordinates": [
+              [
+                [
+                  -55.39,
+                  -11.8
+                ],
+                [
+                  -55.389,
+                  -11.8
+                ],
+                [
+                  -55.389,
+                  -11.799000000000001
+                ],
+                [
+                  -55.39,
+                  -11.799000000000001
+                ],
+                [
+                  -55.39,
+                  -11.8
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "op": "criar"
+        }
+      ],
+      "nova_camada": {
+        "campos": [
+          {
+            "nome": "talhao",
+            "tipo": "texto"
+          },
+          {
+            "nome": "area_ha",
+            "tipo": "decimal"
+          }
+        ],
+        "fm_layer_id": "e90f22bb-dd51-4ed9-a96a-69d38646cd30",
+        "nome": "Talhões 2027",
+        "tipo_geometria": "Polygon"
+      }
+    }
+  ],
+  "computador": "ESCRITORIO-01",
+  "criado_em": "2026-12-11T10:00:00Z",
+  "destino": {
+    "projeto_id": "1733900000000000_0a1b2c3d"
+  },
+  "id_lote": "aa784557-787d-42fb-8d37-c61581b93bd8",
+  "parte": 1,
+  "total_partes": 1,
+  "versao_formato": 1
+}
