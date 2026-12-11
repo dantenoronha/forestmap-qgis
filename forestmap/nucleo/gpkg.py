@@ -90,7 +90,9 @@ _ORDEM_FAMILIA = {"Point": 0, "LineString": 1, "Polygon": 2}
 
 def ordem_desenho(camadas):
     """Ordem no grupo do QGIS (o primeiro fica por cima): pontos, linhas e por
-    último polígonos, para a área não cobrir ponto nem trilha. Mesmo tipo: por nome."""
+    último polígonos, para a área não cobrir ponto nem trilha. Mesmo tipo: a
+    evidência de campo (protegida: árvore, parcela) por cima, depois por nome —
+    senão o preenchimento da área tinge o contorno fino da parcela."""
     import unicodedata
     from .feicao import familia
 
@@ -98,7 +100,7 @@ def ordem_desenho(camadas):
         return "".join(ch for ch in unicodedata.normalize("NFD", texto or "")
                        if not unicodedata.combining(ch)).lower()
     return sorted(camadas, key=lambda c: (_ORDEM_FAMILIA.get(familia(c.get("tipo_geom")), 3),
-                                          sem_acento(c.get("nome"))))
+                                          not c.get("protegida"), sem_acento(c.get("nome"))))
 
 
 def _tipo_geojson(tipo_gpkg):

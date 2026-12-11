@@ -107,7 +107,7 @@ def test_exemplo_monta_os_projetos(tmp_path):
     assert [t for t, c in sorted(camadas.items()) if c["protegida"]] == ["arvores", "parcelas", "trilhas"]
     # P1b Q-11: no QGIS a área não pode ficar por cima de ponto e trilha
     ordem = [c["tabela"] for c in gpkg.ordem_desenho(gpkg.listar_camadas(str(tmp_path / "demo-fazenda.gpkg")))]
-    assert ordem == ["arvores", "pontos", "trilhas", "areas", "parcelas"]
+    assert ordem == ["arvores", "pontos", "trilhas", "parcelas", "areas"]
     cli = Cliente(srv, CofreMemoria(), "0.1.0", "3.40")
     cli.conectar_por_codigo(srv.gerar_codigo_reserva(), "PC")
     dados, etag = cli.baixar_gpkg("demo-fazenda")
