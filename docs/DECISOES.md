@@ -74,3 +74,29 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 22. **(P1b) Painel claro também em tema escuro do QGIS:** lista, busca,
     caixas de marcar e combos com fundo branco e texto escuro, como o resto
     do painel.
+23. **(P1c O-1, dono) Destino = outro projeto:** camada do ForestMap aberta
+    começa DESMARCADA em "Enviar ao celular" (só vai se a pessoa marcar).
+    Camada da própria pessoa e camada voltando ao próprio projeto seguem
+    marcadas quando têm mudanças. Regra em `painel_estado.marcacao_inicial`.
+24. **(P1c O-2, dono) Conflito:** "1 conflito para resolver no app" / "N
+    conflitos para resolver no app", somando todos os lotes da camada; fica
+    depois de Atualizar e some quando o servidor responde o lote como
+    `aplicado` com `conflitos: 0` (contrato 4.2). O plugin volta a consultar
+    lotes `recebido` e `aplicado_com_conflito`. Demonstração: botão
+    "Simular conflito resolvido no app".
+25. **(P1c O-3) Demonstração determinística:** o .gpkg do exemplo grava data
+    fixa (`gpkg.MOMENTO_FIXO`); mesmo conteúdo = mesmo hash, então religar o
+    plugin não marca "mudou" em projeto aberto. "mudou" continua sendo
+    "hash do servidor ≠ hash da cópia-base".
+26. **(P1c O-4, dono) Visual próprio em qualquer tema:** uma folha de estilo
+    só (`ui/estilo.py`) cobre abas, busca, caixas de marcar, listas, barras
+    de rolagem, combos e botões; cores numa tabela única e todo par
+    texto/fundo com contraste ≥ 4,5:1 (teste). A marca (✓) e a seta do combo
+    são SVG de TEXTO gravado no perfil (`forestmap_estilo/`) — nenhum
+    binário novo no zip. Aba ativa sublinhada com 2 px (como o mockup); as
+    demais linhas, 1 px.
+27. **(P1c R) Publicação preparada, não feita:** roteiro em `docs/PUBLICAR.md`;
+    `ferramentas/conferir_publicacao.py` roda as checagens do repositório
+    oficial; `ferramentas/gerar_repositorio.py` gera um repositório próprio
+    (plugins.xml + zip) para testadores. Endereço proposto
+    `https://forestmapgeo.com.br/qgis/` (dono decide).

@@ -15,7 +15,10 @@ import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACOTE = os.path.join(RAIZ, "forestmap")
-SAIDA_PADRAO = os.path.join(os.path.dirname(RAIZ), "PLUGIN_forestmap_qgis_0.1.1.zip")
+sys.path.insert(0, RAIZ)
+from forestmap.nucleo.versao import VERSAO  # noqa: E402
+
+SAIDA_PADRAO = os.path.join(os.path.dirname(RAIZ), "PLUGIN_forestmap_qgis_%s.zip" % VERSAO)
 LIMITE = 25 * 1024 * 1024
 PERMITIDOS = (".py", ".txt", ".md")
 BINARIOS_PERMITIDOS = ("icon.png",)
