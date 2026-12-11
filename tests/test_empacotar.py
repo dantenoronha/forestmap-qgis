@@ -7,6 +7,7 @@ import zipfile
 import pytest
 
 from forestmap.nucleo import gpkg
+from forestmap.nucleo.versao import VERSAO
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "ferramentas"))
@@ -25,7 +26,7 @@ def test_zip_limpo(tmp_path, capsys):
     binarios = [n for n in nomes if not n.endswith((".py", ".txt", ".md")) and not n.endswith("LICENSE")]
     assert binarios == ["forestmap/icon.png"]
     assert os.path.getsize(saida) < 25 * 1024 * 1024
-    assert "version=0.1.0" in capsys.readouterr().out
+    assert "version=%s" % VERSAO in capsys.readouterr().out  # metadata e versao.py juntos
 
 
 @pytest.mark.parametrize("tabela,tipo", [('x"; DROP TABLE y; --', "POINT"), ("Pontos", "POINT"),
