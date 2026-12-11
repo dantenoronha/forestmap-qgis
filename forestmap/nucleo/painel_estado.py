@@ -111,6 +111,23 @@ def mudou(projeto, manifesto):
     return (projeto.get("hash") or "").lower() != (manifesto.get("hash") or "").lower()
 
 
+def marcacao_inicial(envio_ligado, resultado, projeto_da_camada, projeto_destino):
+    """(pode_marcar, comeca_marcada) da caixa da camada em "Enviar ao celular".
+
+    P1c O-1 (decisão do dono): camada do ForestMap aberta (`projeto_da_camada`) indo
+    para OUTRO projeto começa desmarcada — só vai se a pessoa marcar; evita copiar o
+    projeto inteiro sem querer. Camada da própria pessoa (sem projeto de origem) e
+    camada indo para o próprio projeto começam marcadas quando têm mudanças.
+    """
+    pode = bool(envio_ligado and resultado is not None
+                and resultado.modo not in ("protegida", "recusada") and resultado.tem_mudancas())
+    if not pode:
+        return False, False
+    if projeto_da_camada and projeto_da_camada != projeto_destino:
+        return True, False
+    return True, True
+
+
 def situacao_camada(resultado, registro, chave, hoje, aguardando=False):
     """(texto, estilo) da camada em "Enviar ao celular".
 

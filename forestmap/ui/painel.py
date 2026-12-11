@@ -705,8 +705,8 @@ class PainelForestMap(QDockWidget):
         estados, registro = self._ler_envio(chave_destino)
         self._atualizar_situacao_lotes(registro)
         hoje = datetime.date.today()
-        linhas = self._comparar_camadas(ponte.camadas_vetoriais(), destino.get("projeto_id") or (
-            "sem_projeto" if destino.get("sem_projeto") else None), estados)
+        projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+        linhas = self._comparar_camadas(ponte.camadas_vetoriais(), projeto_destino, estados)
         self._gravar_envio(chave_destino, estados, registro)
         for linha in linhas:
             r = linha["resultado"]
@@ -717,9 +717,10 @@ class PainelForestMap(QDockWidget):
             c.setContentsMargins(0, 4, 0, 4)
             nome = ponte.nome_limpo(linha["camada"])
             chk = QCheckBox(nome)
-            pode = (self.tela.envio_ligado and r.modo not in ("protegida", "recusada") and r.tem_mudancas())
+            pode, marcada = painel_estado.marcacao_inicial(
+                self.tela.envio_ligado, r, linha["camada"].customProperty(ponte.PROP_PROJETO), projeto_destino)
             chk.setEnabled(pode)
-            chk.setChecked(pode)
+            chk.setChecked(marcada)
             chk.toggled.connect(self._atualizar_resumo)
             c.addWidget(chk)
             situacao = _rotulo(texto)

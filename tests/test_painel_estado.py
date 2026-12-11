@@ -148,3 +148,24 @@ def test_religar_a_demonstracao_nao_mostra_mudou(tmp_path):
     exemplo.simular_celular(srv2, str(tmp_path / "srv2"))
     p = [x for x in srv2.projetos if x["id"] == "demo-fazenda"][0]
     assert pe.mudou(p, copia_local.ler_manifesto("demo-fazenda"))   # e quando muda de verdade, avisa
+
+
+def test_marcacao_inicial_das_camadas():
+    """P1c O-1: camada do ForestMap indo para OUTRO projeto começa desmarcada."""
+    com_mudanca = _res(copia(base_pontos()) + [F(9, ponto(-55, -11))])
+    sem_mudanca = _res(copia(base_pontos()))
+    protegida = _res(copia(base_pontos()) + [F(9, ponto(-55, -11))], protegida=True)
+    da_pessoa = comparar(InfoCamada("u", "Talhões", "Point"), None, [F(1, ponto(-55, -11))], EstadoCamada(),
+                         Contador())
+    m = pe.marcacao_inicial
+    assert m(True, com_mudanca, "demo-fazenda", "demo-fazenda") == (True, True)     # volta ao próprio projeto
+    assert m(True, com_mudanca, "demo-fazenda", "demo-talhao") == (True, False)     # outro projeto
+    assert m(True, com_mudanca, "demo-fazenda", None) == (True, False)              # projeto novo
+    assert m(True, com_mudanca, "demo-fazenda", "sem_projeto") == (True, False)     # Sem projeto
+    assert m(True, com_mudanca, "sem_projeto", "sem_projeto") == (True, True)
+    assert m(True, da_pessoa, None, "demo-talhao") == (True, True)                  # camada da pessoa: igual
+    assert m(True, da_pessoa, None, None) == (True, True)
+    assert m(True, sem_mudanca, None, None) == (False, False)
+    assert m(True, protegida, "demo-fazenda", "demo-fazenda") == (False, False)
+    assert m(False, com_mudanca, "demo-fazenda", "demo-fazenda") == (False, False)  # envio desligado (E)
+    assert m(True, None, None, None) == (False, False)
