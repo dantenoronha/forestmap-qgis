@@ -8,6 +8,13 @@ VERDE_ESCURO = "#0A3528"
 
 FOLHA = """
 QWidget#fmCorpo { background: #ffffff; }
+QScrollArea#fmRolagem, QWidget#fmLista { background: #ffffff; }
+QCheckBox { color: #1d2622; }
+QCheckBox:disabled { color: #8a9590; }
+QLineEdit, QComboBox { background: #ffffff; color: #1d2622; border: 1px solid #c3ccc8; border-radius: 5px;
+                       padding: 3px 6px; }
+QComboBox QAbstractItemView { background: #ffffff; color: #1d2622; selection-background-color: #e3f6ed;
+                              selection-color: %(escuro)s; }
 QLabel { color: #1d2622; }
 QLabel#fmTitulo { font-size: 15px; font-weight: 600; color: %(escuro)s; }
 QLabel#fmNome { font-weight: 600; font-size: 13px; color: %(escuro)s; }
