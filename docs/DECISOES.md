@@ -115,3 +115,32 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     "criar" de novo + "apagar" do mesmo id e a camada nunca ficava "Enviado"
     (e travava o Atualizar com "mudanças não enviadas"). Achado rodando o
     checklist dentro do QGIS pelos botões do usuário.
+31. **(P3a, equipe — dono delegou) O servidor de verdade.** E2: conexões,
+    pedidos, códigos, lotes e o índice dos projetos no banco D1 (uma vez só e
+    ordem de verdade); corpo dos lotes e `.gpkg` no R2, fora da cota do plano
+    (A-D9). E3: chave de acesso assinada pelo servidor, 1 h, e a cada pedido a
+    conexão é conferida (Desconectar corta na hora). E4: renovação trocada a
+    cada uso; a velha vale 60 s devolvendo o MESMO par (F01); depois disso,
+    reuso desliga a conexão inteira. E5: tela de consentimento em
+    `forestmapgeo.com.br/conta/?qgis=<pedido>#qgis`; o retorno local é
+    montado pelo servidor (porta 1024..65535). E6: projeto novo leva
+    `novo_projeto_id` (ver 32). E7: aviso por e-mail a cada computador novo,
+    atrás de um interruptor do servidor (desligado até o dono testar). E8:
+    plugin só com a chave do QGIS; app e site só com o login da conta. E9:
+    lotes já enviados são aplicados mesmo se a assinatura vencer (F20).
+32. **(P3a E6) `novo_projeto_id`:** o plugin propõe um uuid4 para o projeto
+    novo UMA vez por destino e guarda junto do envio (`envio.json`). As partes
+    de um envio dividido e o reenvio depois de a rede cair levam o MESMO id
+    (`lote.fixar_destino_novo`); sem isso, nasceriam dois projetos com o mesmo
+    nome. O id vira o id permanente do projeto no app.
+33. **(P3a G3) "Nada para enviar":** com nenhuma camada marcada, ou sem
+    mudança nas marcadas, o botão diz "Nada para enviar" e fica desligado.
+34. **(P3a) Servidor falso = Worker:** mesmos campos, códigos e ordem de
+    conferência. Diferenças de propósito: aceita qualquer id de projeto (os
+    projetos da demonstração têm ids legíveis) e a versão mínima é
+    configurável (padrão 0.1.0 no falso; 0.1.4 no Worker). A demonstração
+    manda uma porta fictícia válida (51234) no "Conectar".
+35. **(P3a) Lotes de ouro:** `tests/lotes_de_ouro/` guarda 11 lotes montados
+    pelo código real (`tests/gerar_lotes_de_ouro.py`); o Worker e o app (P2)
+    testam contra eles. Camada do ForestMap enviada a outro projeto: feições
+    com `fm_id` NOVO (o da original não viaja). Um teste regera e compara.

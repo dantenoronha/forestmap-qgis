@@ -1,10 +1,50 @@
 # Contrato da API — plugin ForestMap para o QGIS
 
-> **PROPOSTA — o plano do Worker confirma ou ajusta.**
-> Escrito na fase P1 do plugin (11/12/2026). O servidor ainda não existe; o
-> plugin fala com um servidor falso (`forestmap/nucleo/servidor_falso.py`)
-> que implementa exatamente este texto. Mudou aqui → muda lá → os testes
-> dizem o que quebrou.
+> **CONFIRMADO NA P3a (11/12/2026, Worker `forestmap-licenca`, ramo
+> `qgis-p3-worker`, commit `28e13bb2`).** Escrito na fase P1 do plugin como
+> proposta; a P3a construiu o servidor de verdade e ajustou o que está na
+> seção 0. O servidor falso (`forestmap/nucleo/servidor_falso.py`) responde
+> igual ao Worker. Mudou aqui → muda lá e no Worker → os testes dizem o que
+> quebrou.
+
+## 0. O que a P3a mudou em relação à proposta da P1
+
+1. **2.1** — a tela de consentimento é `https://forestmapgeo.com.br/conta/?qgis=<pedido>#qgis`
+   (a conta usa fragmento para as abas; nada de rota nova no site). A resposta
+   traz também `pedido` (o id). Pedido fora do formato = 400 com `detalhe`;
+   porta só 1024..65535; `state` 32..256 caracteres; desafio com 43.
+2. **2.2/2.3/2.4** — conta `fechado` não recebe chave: 403
+   `{ "erro": "sem_acesso", "estado": "fechado" }` (também na renovação, sem
+   gastar a renovação).
+3. **2.3** — o código digitado é normalizado (maiúsculas, sem espaço nem hífen).
+4. **2.4** — a renovação é TROCADA a cada uso. A velha, até **60 s** depois da
+   troca, devolve o **MESMO par** (a resposta se perdeu, F01); usada de novo
+   depois disso = cópia roubada: a conexão inteira é desligada (401 e o plugin
+   volta ao estado A).
+5. **2.5** — `desconectar` nunca responde 401: desliga pela renovação (ou pela
+   chave, mesmo vencida) e responde `200 {}` também se já estava desligada.
+6. **3.1** — `computador` é o nome gravado na conexão. `assinatura_fim`: no
+   `soBaixar`, o fim real; no `liberado`, a validade da assinatura (ou `null`).
+7. **3.3** — projeto inexistente OU de outra conta = 404 `{ "erro": "projeto" }`
+   (não revela que existe).
+8. **4.1** — ordem de conferência do servidor: versão do plugin (426) → chave
+   (401) → assinatura `liberado` (403) → tamanho (413) → estrutura (400) → já
+   recebido (409) → aceito (202). 202/409/4.2 trazem os mesmos campos
+   (`id_lote, situacao, ordem, conflitos, motivo, aplicado_em`).
+9. **5 (E6)** — destino projeto NOVO = `{ "novo_projeto_nome", "novo_projeto_id" }`
+   (uuid4 proposto pelo plugin, gerado UMA vez e reaproveitado nas partes e no
+   reenvio). `novo_projeto_nome` sem o id = 400 `formato_invalido` (`destino`).
+10. **5 (F16)** — `versao_formato` inteiro **≥ 1** é aceito (um lote mais novo
+    que o app fica esperando o app atualizar; o servidor não aplica nada).
+11. **5** — `id_lote` e `lote_anterior` são uuid (minúsculo). O servidor confere
+    SÓ a estrutura (seção 5.1); geometria e camada protegida são do plugin e do
+    app (princípio I).
+12. **6** — 401 de rota com chave = `{ "erro": "chave_vencida" }` (vencida,
+    adulterada, de conexão desligada ou ausente). 503 `{ "erro": "desligado" }`
+    enquanto o servidor não estiver ligado. 405 para método errado.
+13. **7** — limites confirmados; mais 60 pedidos/min por IP nas rotas sem chave.
+14. **3.2** — `id` de projeto: o formato do app (`<micros>` ou
+    `<micros>_<hex8>`), o uuid de um projeto criado pelo QGIS ou `sem_projeto`.
 
 ## 1. Base
 
@@ -14,9 +54,10 @@
 - Corpo de pedido e de resposta: JSON UTF-8 (`Content-Type: application/json`),
   menos o download do `.gpkg`.
 - Cabeçalhos que o plugin manda em TODO pedido:
-  - `X-ForestMap-Plugin: <versão do plugin>` (ex.: `0.1.0`) — o servidor usa
-    para o 426;
-  - `X-ForestMap-QGIS: <versão do QGIS>` (ex.: `3.40.2`) — só registro;
+  - `X-ForestMap-Plugin: <versão do plugin>` (ex.: `0.1.4`) — o servidor usa
+    para o 426 (sem o cabeçalho também é 426);
+  - `X-ForestMap-QGIS: <versão do QGIS>` (ex.: `3.40.2`) — só registro (gravado
+    na conexão a cada renovação);
   - `Authorization: Bearer <chave de acesso>` — em toda rota, menos as de
     `conectar/*` e `renovar`.
 - Tempo limite do plugin: 30 s por pedido (download do `.gpkg`: 120 s).
@@ -30,24 +71,28 @@ Caminho principal: PKCE (S256) com retorno local em `127.0.0.1`.
 Pedido:
 ```json
 {
-  "desafio": "<base64url(sha256(verificador)), sem '='>",
+  "desafio": "<base64url(sha256(verificador)), sem '=' (43 caracteres)>",
   "metodo_desafio": "S256",
-  "state": "<aleatório, 32+ caracteres>",
+  "state": "<aleatório, 32 a 256 caracteres [A-Za-z0-9._~-]>",
   "porta": 51234,
   "computador": "ESCRITORIO-01",
   "versao_qgis": "3.40.2",
-  "versao_plugin": "0.1.0"
+  "versao_plugin": "0.1.4"
 }
 ```
 Resposta 200:
 ```json
-{ "url": "https://forestmapgeo.com.br/conta/qgis?pedido=<id>", "expira_em": 300 }
+{ "url": "https://forestmapgeo.com.br/conta/?qgis=<pedido>#qgis", "expira_em": 300, "pedido": "<pedido>" }
 ```
+Erros: 400 `{ "erro": "formato_invalido", "detalhe": "desafio|metodo_desafio|state|porta" }`.
+O nome do computador é limpo pelo servidor (sem controle, sem HTML, até 64).
+
 O plugin abre `url` no navegador padrão. O site mostra a tela de
 consentimento (computador, programa, quando, o que pode fazer) e, em
 "Liberar", manda o navegador para
 `http://127.0.0.1:<porta>/retorno?code=<código>&state=<state>`
-(ou `?error=negado&state=<state>` em "Não fui eu").
+(ou `?error=negado&state=<state>` em "Não fui eu"). O endereço de retorno é
+montado PELO SERVIDOR, só com a porta e o state que o plugin gravou aqui.
 O código vale 2 minutos e uma vez só.
 
 ### 2.2 `POST /qgis/conectar/trocar`
@@ -63,31 +108,40 @@ Resposta 200 (o mesmo formato vale para 2.3 e 2.4):
   "renovacao_expira_em": 7776000
 }
 ```
-Erros: 400 `codigo_invalido` (vencido, usado, ou verificador não confere).
+Erros: 400 `codigo_invalido` (vencido, usado, ou verificador não confere — o
+código é gasto mesmo na tentativa errada); 403 `sem_acesso` + `estado: "fechado"`.
 
 ### 2.3 `POST /qgis/conectar/codigo` (reserva)
 Para quando o navegador não abre ou o retorno local é bloqueado.
-A pessoa gera no site (Conta › Conectar o QGIS) um código de **8 caracteres**
+A pessoa gera no site (Conta › QGIS) um código de **8 caracteres**
 (alfabeto sem ambíguos: `ABCDEFGHJKMNPQRSTUVWXYZ23456789`), que vale
-**10 minutos** e **uma vez só**.
+**10 minutos** e **uma vez só**. O servidor aceita minúsculas, espaço e hífen.
 ```json
 { "codigo": "ABCD2345", "computador": "ESCRITORIO-01",
-  "versao_qgis": "3.40.2", "versao_plugin": "0.1.0" }
+  "versao_qgis": "3.40.2", "versao_plugin": "0.1.4" }
 ```
-Resposta: igual à 2.2. Erros: 400 `codigo_invalido`.
+Resposta: igual à 2.2. Erros: 400 `codigo_invalido`; 403 `sem_acesso` (`fechado`).
 
 ### 2.4 `POST /qgis/renovar`
 ```json
 { "renovacao": "<chave de renovação>" }
 ```
-Resposta: igual à 2.2 (a renovação pode vir trocada; o plugin guarda a nova).
-A cada renovação o servidor confere revogação E assinatura (D1).
-Erros: 401 `renovacao_invalida` → o plugin apaga as chaves e volta ao estado A.
+Resposta: igual à 2.2. A renovação vem SEMPRE trocada; o plugin guarda a nova.
+A cada renovação o servidor confere a conexão (desligada? vencida?) E a
+assinatura (D1).
+- Tolerância (F01): a renovação velha, até 60 s depois da troca, devolve o
+  MESMO par (mesma chave, mesma renovação).
+- Depois disso, a velha usada de novo = cópia roubada: a conexão inteira é
+  desligada.
+Erros: 401 `renovacao_invalida` → o plugin apaga as chaves e volta ao estado A;
+403 `sem_acesso` + `estado: "fechado"` (a renovação NÃO é gasta).
 
 ### 2.5 `POST /qgis/desconectar`
-Com `Authorization`. Corpo `{ "renovacao": "<chave de renovação>" }`.
-Resposta 200 `{}`. O plugin apaga as chaves do cofre MESMO se este pedido
-falhar (desconectar nunca depende da rede).
+Com `Authorization` (pode estar vencida). Corpo `{ "renovacao": "<chave de renovação>" }`.
+Resposta `200 {}` — também se a conexão já estava desligada; nunca 401.
+"Desconectar" corta NA HORA: o próximo pedido com aquela chave recebe 401.
+O plugin apaga as chaves do cofre MESMO se este pedido falhar (desconectar
+nunca depende da rede).
 
 ## 3. Conta e projetos
 
@@ -102,11 +156,14 @@ falhar (desconectar nunca depende da rede).
   "computador": "ESCRITORIO-01"
 }
 ```
-`estado` ∈ `liberado | soBaixar | fechado` — a MESMA decisão do site (D1):
-- `liberado`: lista, abre, atualiza e envia;
-- `soBaixar`: lista e abre; envio desligado; faixa com `assinatura_fim` e
-  `baixar_ate`;
+`estado` ∈ `liberado | soBaixar | fechado` — a MESMA decisão do site (D1),
+conferida no servidor (guardada até 15 min):
+- `liberado`: lista, abre, atualiza e envia; `assinatura_fim` = validade da
+  assinatura (ou `null`), `baixar_ate` = `null`;
+- `soBaixar`: lista e abre; envio desligado; faixa com `assinatura_fim` (fim
+  real) e `baixar_ate`;
 - `fechado`: nada é listado nem baixado (teste de 30 dias também é `fechado`).
+`nome` e `email` são os da conta que liberou o computador.
 Quem decide é SÓ o servidor; o plugin só mostra.
 
 ### 3.2 `GET /qgis/projetos`
@@ -114,7 +171,7 @@ Quem decide é SÓ o servidor; o plugin só mostra.
 {
   "projetos": [
     {
-      "id": "p_8f2c…",
+      "id": "1733900000000000_0a1b2c3d",
       "nome": "Fazenda Exemplo",
       "atualizado_em": "2026-12-09T17:31:00-04:00",
       "aparelho": "Galaxy A11",
@@ -127,12 +184,15 @@ Quem decide é SÓ o servidor; o plugin só mostra.
 }
 ```
 Itens soltos vêm num projeto com `sem_projeto: true` e `id: "sem_projeto"`.
-403 + `{ "estado": "fechado" }` quando a conta não pode listar.
+403 + `{ "erro": "sem_acesso", "estado": "fechado" }` quando a conta não pode listar.
+A lista é a dos `.gpkg` que o APP montou e subiu (o app só sobe quando a conta
+tem um QGIS conectado).
 
 ### 3.3 `GET /qgis/projetos/{id}/gpkg`
 Corpo: o `.gpkg` (`application/geopackage+sqlite3`). `ETag: "<hash>"`.
 O plugin manda `If-None-Match: "<hash da cópia-base>"` → 304 se não mudou.
-403 + estado quando a conta é `fechado`.
+403 + estado quando a conta é `fechado`. 404 `{ "erro": "projeto" }` se não
+existe nesta conta (de outra conta também é 404).
 
 #### O que o `.gpkg` precisa ter (para a fase do app, P2)
 - Coluna `fm_id` (texto, id permanente da feição — o `DrawingFeature.id`) e
@@ -156,26 +216,30 @@ O plugin manda `If-None-Match: "<hash da cópia-base>"` → 304 se não mudou.
 ## 4. Lotes de mudanças (QGIS → conta)
 
 ### 4.1 `POST /qgis/lotes`
-Corpo: um LOTE (seção 5). Respostas:
-- **202** `{ "id_lote": "…", "situacao": "recebido", "ordem": 41 }` —
+Corpo: um LOTE (seção 5). Ordem de conferência: 426 → 401 → 403 (conta não
+`liberado`) → 413 → 400 → 409 → 202. Respostas:
+- **202** `{ "id_lote": "…", "situacao": "recebido", "ordem": 41,
+  "conflitos": 0, "motivo": null, "aplicado_em": null }` —
   aceito: já está na conta. Só então o plugin mostra "Enviado".
-- **409** `{ "id_lote": "…", "situacao": "<atual>", "ordem": 41,
-  "ja_recebido": true }` — o mesmo `id_lote` já tinha sido aceito
-  (reenvio depois de a rede cair). **O plugin trata como sucesso.**
-- 400 `formato_invalido` (+ `detalhe`), 401, 403, 413, 426, 429 (seção 6).
+- **409** `{ "id_lote": "…", "situacao": "<atual>", "ordem": 41, "conflitos": 0,
+  "motivo": null, "aplicado_em": null, "ja_recebido": true }` — o mesmo
+  `id_lote` já tinha sido aceito nesta conta (reenvio depois de a rede cair);
+  o lote guardado NÃO muda. **O plugin trata como sucesso.**
+- 400 `{ "erro": "formato_invalido", "detalhe": "<campo>" }`, 401, 403, 413,
+  426, 429 (seção 6).
 
 ### 4.2 `GET /qgis/lotes/{id}`
 ```json
 { "id_lote": "…", "situacao": "aplicado_com_conflito", "ordem": 41,
-  "conflitos": 1, "motivo": null, "aplicado_em": "2026-12-10T18:20:00-04:00" }
+  "conflitos": 1, "motivo": null, "aplicado_em": "2026-12-10T22:20:00.000Z" }
 ```
 `situacao` ∈ `recebido | aplicado | aplicado_com_conflito | recusado`.
 `motivo` só em `recusado` (texto para a pessoa). Lote recusado fica guardado
-no servidor e aparece no painel (F25).
+no servidor e aparece no painel (F25). Lote de outra conta = 404 `{ "erro": "lote" }`.
 `conflitos` = conflitos AINDA ABERTOS no app (P1c, decisão O-2): quando a
 pessoa resolve no app, o mesmo lote passa a `situacao: "aplicado"` com
 `conflitos: 0`. O plugin volta a perguntar pelos lotes `recebido` e
-`aplicado_com_conflito` e mostra "N conflito(s) para resolver no app"
+`aplicado_com_conflito` e mostra "N conflitos para resolver no app"
 somando todos os lotes da camada, até zerar.
 
 ## 5. Formato do LOTE (`versao_formato = 1`)
@@ -188,7 +252,7 @@ somando todos os lotes da camada, até zerar.
   "computador": "ESCRITORIO-01",
   "parte": 1,
   "total_partes": 1,
-  "destino": { "projeto_id": "p_8f2c…" },
+  "destino": { "projeto_id": "1733900000000000_0a1b2c3d" },
   "camadas": [
     {
       "fm_layer_id": "pontos",
@@ -211,8 +275,13 @@ somando todos os lotes da camada, até zerar.
 }
 ```
 - `destino`: exatamente UM de `{ "projeto_id": "…" }`,
-  `{ "novo_projeto_nome": "…" }` ou `{ "sem_projeto": true }`. Projeto é
-  reconhecido pelo id, nunca pelo nome (P3/F23).
+  `{ "novo_projeto_nome": "…", "novo_projeto_id": "<uuid4>" }` (E6) ou
+  `{ "sem_projeto": true }`. Projeto é reconhecido pelo id, nunca pelo nome
+  (P3/F23). O `novo_projeto_id` é gerado pelo plugin UMA vez por destino e
+  guardado; as partes de um envio dividido e o reenvio levam o MESMO id; ele
+  vira o id permanente do projeto no app.
+- `versao_formato`: inteiro ≥ 1. Um lote com formato mais novo que o app
+  entende fica esperando o app atualizar (F16); o servidor aceita e guarda.
 - Geometria: GeoJSON em **SIRGAS 2000 geográfico (EPSG:4674)**, ordem
   longitude, latitude (D7). O plugin reprojeta antes de mandar.
 - `tipo_geometria` ∈ `Point | LineString | Polygon` (as versões Multi contam
@@ -236,6 +305,8 @@ somando todos os lotes da camada, até zerar.
 - `nova_camada` com um `fm_layer_id` que já existe = usar a camada existente
   (as partes de um envio dividido repetem o cabeçalho; o id da camada nova é
   proposto pelo plugin, uuid4, e passa a ser o id permanente dela).
+- Camada do ForestMap enviada a OUTRO projeto vai como `nova_camada`, e as
+  feições levam `fm_id` NOVO (o da original não viaja, nem como atributo).
 - Camadas protegidas (trilhas gravadas, parcelas, árvores) NUNCA entram num
   lote; se entrarem (plugin com defeito), o app ignora e registra (F13).
 - Conflito (a revisão no app passou de `fm_rev_base`): o app guarda AS DUAS
@@ -244,25 +315,51 @@ somando todos os lotes da camada, até zerar.
 - Tudo ou nada: o app aplica o lote inteiro ou nada (F18). As partes de um
   envio dividido são lotes independentes (cada uma tudo-ou-nada).
 
+### 5.1 O que o servidor confere (só a estrutura)
+`versao_formato` inteiro ≥ 1 · `id_lote` uuid · `destino` (acima) ·
+`parte ≤ total_partes` · `camadas` com 1 a 500 itens, cada um com exatamente
+um de `fm_layer_id`/`nova_camada` e ao menos 1 mudança · `op` conhecida ·
+`fm_id` texto · `criar` com geometria (objeto com `type`) · `alterar`/`apagar`
+com `fm_rev_base` inteiro ≥ 0 e `lote_anterior` uuid ou `null` ·
+`tipo_geometria` e tipos de campo das listas acima. O `detalhe` do 400 diz qual.
+Exemplos reais: `tests/lotes_de_ouro/` (gerados pelo montador do plugin).
+
 ## 6. Erros (todas as rotas)
 
 | Código | Corpo | O que o plugin faz |
 |---|---|---|
 | 401 | `{ "erro": "chave_vencida" }` | renova (2.4) e repete o pedido UMA vez; se falhar de novo, volta ao estado A |
 | 403 | `{ "erro": "sem_acesso", "estado": "fechado" \| "soBaixar" }` | `fechado` → estado C; `soBaixar` (em envio) → estado E, envio desligado |
+| 404 | `{ "erro": "projeto" \| "lote" \| "rota" }` | mensagem de erro |
+| 405 | `{ "erro": "metodo" }` | mensagem de erro |
 | 409 | ver 4.1 | só em lotes: reenvio já aceito = sucesso |
 | 413 | `{ "erro": "grande_demais", "max_mudancas": 5000, "max_bytes": 20971520 }` | divide em partes menores e reenvia (ids novos para as partes novas) |
-| 426 | `{ "erro": "atualize_o_plugin", "minima": "0.2.0" }` | aviso "atualize o plugin"; nada é enviado |
+| 426 | `{ "erro": "atualize_o_plugin", "minima": "0.1.4" }` | aviso "atualize o plugin"; nada é enviado |
 | 429 | `{ "erro": "limite", "tentar_em": 60 }` | aviso; não repete sozinho |
+| 503 | `{ "erro": "desligado" }` | mensagem de erro (servidor ainda não ligado) |
 
-## 7. Limites propostos
+## 7. Limites
 - Lote: até **5.000 mudanças** ou **20 MB** de JSON (o plugin divide antes).
 - `.gpkg`: até 200 MB (a confirmar com medida real; hoje os pacotes têm
   48–64 KB).
-- 1.500 pedidos/hora por chave (mesmo número do backup).
+- 1.500 pedidos/hora por conexão (mesmo número do backup); 60 pedidos/min por
+  IP nas rotas sem chave (`conectar/*`, `renovar`, `desconectar`).
+- Versão mínima do plugin: 0.1.4 (variável do servidor).
 
 ## 8. Segurança (resumo)
 - O uid vem SÓ da chave assinada, nunca de parâmetro (S3).
+- A chave de acesso é assinada pelo servidor (vale 1 h); a renovação fica no
+  servidor só como hash; "Desconectar" (no plugin ou no site) corta na hora.
 - O plugin não guarda segredo nenhum no código. As chaves ficam só no cofre
   do QGIS (QgsAuthManager), nunca em QSettings, arquivo ou log.
 - Os logs do plugin mascaram chave, código e e-mail.
+
+## 9. Rotas do mesmo servidor que o plugin NÃO usa (para a P2 e a P3b)
+Com o token do Firebase da conta (e-mail verificado), nunca com a chave do QGIS:
+- Site (`/qgis/site/*`, só a página da conta): `pedido`, `liberar`, `negar`,
+  `codigo`, `computadores`, `desconectar`.
+- App (`/qgis/app/*`): `estado`, `gpkg/pedir-envio`, `gpkg/confirmar`,
+  `gpkg/remover`, `lotes/pendentes`, `lotes/baixar`, `lotes/marcar`,
+  `lotes/abertos`.
+O detalhe fica com o servidor (repositório do app); aqui só para saber que
+existem.

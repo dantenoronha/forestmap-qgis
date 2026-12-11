@@ -3,10 +3,10 @@
 import pytest
 
 from ajuda import Contador, F, base_pontos, copia, info_pontos, ponto
-from forestmap.nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, LimiteExcedido,
-                                      SemAcesso, SemConexao, enviar_mudancas)
+from forestmap.nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor,
+                                      LimiteExcedido, SemAcesso, SemConexao, enviar_mudancas)
 from forestmap.nucleo.comparar import EstadoCamada, comparar
-from forestmap.nucleo.lote import RegistroEnvio, montar_lotes
+from forestmap.nucleo.lote import RegistroEnvio, fixar_destino_novo, montar_lotes
 from forestmap.nucleo.servidor_falso import ServidorFalso
 
 
@@ -217,6 +217,83 @@ def test_lote_com_conflito_aparece_na_situacao(mundo):
     d = cli.enviar_lote(_lotes(1)[0])
     s = cli.situacao_lote(d["id_lote"])
     assert s["situacao"] == "aplicado_com_conflito" and s["conflitos"] == 1
+
+
+# ---- P3a: projeto novo (E6) e a ordem de conferência do servidor -----------------
+def test_e6_projeto_novo_sem_id_e_recusado(mundo):
+    srv, cli, _ = mundo
+    lote = _lotes(1)[0]
+    lote.conteudo["destino"] = {"novo_projeto_nome": "Fazenda Nova"}
+    with pytest.raises(ErroServidor) as e:
+        cli.enviar_lote(lote)
+    assert e.value.codigo == 400 and e.value.dados == {"erro": "formato_invalido", "detalhe": "destino"}
+    assert not srv.lotes
+
+
+def test_e6_partes_e_reenvio_levam_o_mesmo_novo_projeto_id(mundo):
+    """G1: o id do projeto novo é gerado UMA vez e guardado; as partes de um envio
+    dividido (413) e o reenvio depois de a rede cair levam o MESMO id."""
+    srv, cli, _ = mundo
+    srv.max_mudancas = 4
+    est, reg = EstadoCamada(), RegistroEnvio()
+    guardado = {}
+    destino, pid = fixar_destino_novo({"novo_projeto_nome": "Fazenda Nova"}, guardado.get("id"))
+    guardado["id"] = pid
+    srv.falhar_proximos(0)
+    srv.cair_depois_de_gravar(0)
+    comparador = _comparador(10, est, Contador())
+    # 1ª tentativa: divide (413) e a rede cai depois da 1ª parte aceita
+    original = srv.enviar
+    contagem = {"lotes": 0}
+
+    def cai_na_segunda_parte(p):
+        if p.caminho.endswith("/lotes") and p.metodo == "POST":
+            contagem["lotes"] += 1
+            if contagem["lotes"] == 3:          # 1 = 413, 2 = parte 1, 3 = parte 2
+                raise ErroRede("caiu")
+        return original(p)
+    srv.enviar = cai_na_segunda_parte
+    r = enviar_mudancas(cli, comparador, destino, "PC", {"camada-pontos": est}, reg, _agora)
+    assert isinstance(r.erro, ErroRede) and r.dividiu
+    srv.enviar = original
+    # reenvio: o plugin relê o id guardado
+    destino2, pid2 = fixar_destino_novo({"novo_projeto_nome": "Fazenda Nova"}, guardado.get("id"))
+    assert pid2 == pid
+    r2 = enviar_mudancas(cli, comparador, destino2, "PC", {"camada-pontos": est}, reg, _agora,
+                         limites={"max_mudancas": 2})
+    assert r2.completo
+    ids = set(lt["corpo"]["destino"]["novo_projeto_id"] for lt in srv.lotes.values())
+    assert ids == {pid}
+    total = sum(len(c["mudancas"]) for lt in srv.lotes.values() for c in lt["corpo"]["camadas"])
+    assert total == 10                         # nada perdido, nada em dobro
+
+
+def test_ordem_do_servidor_403_antes_de_413_e_de_400(mundo):
+    """Mesma ordem do Worker: chave -> liberado (403) -> tamanho (413) -> estrutura (400)."""
+    srv, cli, _ = mundo
+    srv.conta["estado"] = "soBaixar"
+    lixo = _lotes(1)[0]
+    lixo.conteudo["versao_formato"] = 0
+    with pytest.raises(SemAcesso):
+        cli.enviar_lote(lixo)
+    srv.conta["estado"] = "liberado"
+    srv.max_bytes = 10
+    with pytest.raises(ErroServidor) as e:
+        cli.enviar_lote(lixo)
+    assert e.value.codigo == 413 and e.value.dados["max_bytes"] == 10
+    srv.max_bytes = 20 * 1024 * 1024
+    with pytest.raises(ErroServidor) as e:
+        cli.enviar_lote(lixo)
+    assert e.value.codigo == 400 and e.value.dados["detalhe"] == "versao_formato"
+
+
+def test_lote_responde_aplicado_em(mundo):
+    srv, cli, relogio = mundo
+    d = cli.enviar_lote(_lotes(1)[0])
+    assert d["aplicado_em"] is None
+    srv.aplicar_todos()
+    s = cli.situacao_lote(d["id_lote"])
+    assert s["situacao"] == "aplicado" and s["aplicado_em"].endswith("Z")
 
 
 def test_desconectar_apaga_mesmo_sem_rede(mundo):

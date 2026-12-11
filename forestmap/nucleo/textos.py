@@ -101,6 +101,7 @@ DESTINO_NOVO_NOME = "Nome do projeto novo:"
 RESUMO = "Resumo: {resumo}"
 BOTAO_ENVIAR_UMA = "Enviar mudanças de 1 camada"
 BOTAO_ENVIAR_VARIAS = "Enviar mudanças de {n} camadas"
+BOTAO_NADA_PARA_ENVIAR = "Nada para enviar"
 NOTA_LIXEIRA = ("Apagadas vão para a lixeira do app (30 dias). Nada é substituído "
                 "sem guardar a versão anterior.")
 CONFIRMAR_ENVIO = "Enviar agora?\n\n{resumo}"
@@ -152,8 +153,11 @@ DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
 DEMO_ESTADO = "Estado da conta (demonstração):"
 
 
-def botao_enviar(n):
-    """P1d: singular e plural de verdade (nada de "camada(s)")."""
+def botao_enviar(n, tem_mudancas=True):
+    """P1d: singular e plural de verdade (nada de "camada(s)").
+    P3a G3: nenhuma camada marcada, ou nenhuma mudança nelas = "Nada para enviar"."""
+    if n < 1 or not tem_mudancas:
+        return BOTAO_NADA_PARA_ENVIAR
     return BOTAO_ENVIAR_UMA if n == 1 else BOTAO_ENVIAR_VARIAS.format(n=n)
 
 

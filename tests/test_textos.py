@@ -8,7 +8,10 @@ from forestmap.nucleo import textos
 def test_botao_enviar_singular_e_plural():
     assert textos.botao_enviar(1) == "Enviar mudanças de 1 camada"
     assert textos.botao_enviar(2) == "Enviar mudanças de 2 camadas"
-    assert textos.botao_enviar(0) == "Enviar mudanças de 0 camadas"
+    # P3a G3 (achado da revisão da P1d): nada marcado ou nada mudado = "Nada para enviar"
+    assert textos.botao_enviar(0) == "Nada para enviar"
+    assert textos.botao_enviar(2, tem_mudancas=False) == "Nada para enviar"
+    assert textos.botao_enviar(1, tem_mudancas=True) == "Enviar mudanças de 1 camada"
 
 
 def test_feicoes_recusadas_singular_e_plural():

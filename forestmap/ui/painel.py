@@ -22,7 +22,7 @@ from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, E
                               SemAcesso, SemConexao, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
 from ..nucleo.copia_base import CopiaBase, ErroIntegridade
-from ..nucleo.lote import RegistroEnvio, limpar_apos_atualizar, resumo_de
+from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de
 from ..nucleo.registro import limpar
 from ..nucleo.servidor_falso import ServidorFalso
 from ..nucleo.versao import VERSAO
@@ -412,7 +412,9 @@ class PainelForestMap(QDockWidget):
         desafio = pkce.desafio_s256(self._verificador)
         try:
             if self.demo:
-                inicio = self.cliente.iniciar_conexao(desafio, state, 0, self.computador)
+                # P3a: o servidor exige porta 1024..65535 (E5); na demonstração
+                # nada escuta nela, é só o número que vai no pedido.
+                inicio = self.cliente.iniciar_conexao(desafio, state, 51234, self.computador)
                 retorno = self.servidor_demo.aprovar_no_site(inicio["pedido"])
                 caminho = retorno.split("127.0.0.1", 1)[1].split("/", 1)[1]
                 code = pkce.conferir_retorno("GET /%s HTTP/1.1" % caminho, state)
@@ -671,10 +673,15 @@ class PainelForestMap(QDockWidget):
         estados = dict((k, EstadoCamada.de_dict(v)) for k, v in (dados.get("camadas") or {}).items())
         return estados, RegistroEnvio.de_dict(dados.get("registro"))
 
-    def _gravar_envio(self, chave_destino, estados, registro):
-        self.copia.gravar_envio(chave_destino, {
-            "camadas": dict((k, e.para_dict()) for k, e in estados.items()),
-            "registro": registro.para_dict()})
+    def _gravar_envio(self, chave_destino, estados, registro, novo_projeto_id=None):
+        dados = {"camadas": dict((k, e.para_dict()) for k, e in estados.items()),
+                 "registro": registro.para_dict()}
+        # P3a E6: o id do projeto novo fica guardado com o envio (nunca se perde
+        # numa gravação que não o conhece).
+        guardado = novo_projeto_id or self.copia.ler_envio(chave_destino).get("novo_projeto_id")
+        if guardado:
+            dados["novo_projeto_id"] = guardado
+        self.copia.gravar_envio(chave_destino, dados)
 
     def _comparar_camadas(self, lista, projeto_destino, estados):
         """Lê cada camada (reprojetada para 4674) e compara com a cópia-base."""
@@ -750,8 +757,9 @@ class PainelForestMap(QDockWidget):
     def _atualizar_resumo(self, *_):
         marcadas = self._marcadas()
         self.lbl_resumo.setText(textos.RESUMO.format(resumo=resumo_de([m["resultado"] for m in marcadas])))
-        self.btn_enviar.setText(textos.botao_enviar(len(marcadas)))
-        self.btn_enviar.setEnabled(bool(marcadas) and bool(self.tela and self.tela.envio_ligado))
+        tem = any(m["resultado"].tem_mudancas() for m in marcadas)
+        self.btn_enviar.setText(textos.botao_enviar(len(marcadas), tem))
+        self.btn_enviar.setEnabled(bool(marcadas) and tem and bool(self.tela and self.tela.envio_ligado))
 
     def enviar(self):
         marcadas = self._marcadas()
@@ -770,6 +778,11 @@ class PainelForestMap(QDockWidget):
         chave_destino = self._chave_destino(destino)
         projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
         estados, registro = self._ler_envio(chave_destino)
+        # P3a E6: projeto novo = id proposto UMA vez e guardado ANTES de enviar
+        # (as partes e o reenvio depois de a rede cair levam o mesmo id).
+        destino, id_novo = fixar_destino_novo(destino, self.copia.ler_envio(chave_destino).get("novo_projeto_id"))
+        if id_novo:
+            self._gravar_envio(chave_destino, estados, registro, novo_projeto_id=id_novo)
         camadas = [m["camada"] for m in marcadas]
 
         def comparar_tudo():

@@ -185,6 +185,22 @@ def test_registro_vai_e_volta_em_dict():
     assert RegistroEnvio.de_dict(json.loads(json.dumps(reg.para_dict()))).para_dict() == reg.para_dict()
 
 
+def test_fixar_destino_novo_gera_uma_vez_e_reaproveita():
+    from forestmap.nucleo.lote import fixar_destino_novo
+    ids = Contador("proj")
+    d, pid = fixar_destino_novo({"novo_projeto_nome": "Fazenda Nova"}, None, novo_id=ids)
+    assert d == {"novo_projeto_nome": "Fazenda Nova", "novo_projeto_id": "proj-1"} and pid == "proj-1"
+    d2, pid2 = fixar_destino_novo({"novo_projeto_nome": "Fazenda Nova"}, pid, novo_id=ids)
+    assert d2 == d and pid2 == pid and ids.n == 1                 # guardado: não gera outro
+    assert fixar_destino_novo({"projeto_id": "p1"}, "x") == ({"projeto_id": "p1"}, None)
+    assert fixar_destino_novo({"sem_projeto": True}) == ({"sem_projeto": True}, None)
+    # as partes de um envio dividido levam o MESMO id (vai no destino de cada lote)
+    r = _resultado(7)
+    lotes = montar_lotes([r], d, "PC", RegistroEnvio(), AGORA, novo_id=Contador("L"), max_mudancas=3)
+    assert len(lotes) == 3
+    assert set(lt.conteudo["destino"]["novo_projeto_id"] for lt in lotes) == {"proj-1"}
+
+
 def test_lotes_de_ouro_batem():
     """P3a 0.4/G: o montador de hoje gera EXATAMENTE os lotes de ouro gravados
     (o Worker e o app testam contra eles). Mudou de propósito -> regravar."""

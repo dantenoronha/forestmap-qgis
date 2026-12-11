@@ -5,6 +5,11 @@
 Usado nos testes e no MODO DEMONSTRAÇÃO (nada sai do computador). Tem chaves
 que vencem, estados liberado/soBaixar/fechado, 409 idempotente, 413, 426,
 429 e falhas de rede injetáveis.
+
+P3a: responde IGUAL ao servidor de verdade (mesmos campos, códigos, erros e a
+mesma ordem de conferência). Diferenças de propósito, só para a
+demonstração e os testes: aceita qualquer id de projeto (os projetos fictícios
+têm ids legíveis) e a versão mínima do plugin é configurável (padrão 0.1.0).
 """
 import base64
 import hashlib
@@ -12,11 +17,19 @@ import json
 import re
 import secrets
 import time
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from .cliente import ErroRede, PREFIXO, Resposta
 
 ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+URL_CONSENTIMENTO = "https://forestmapgeo.com.br/conta/?qgis=%s#qgis"
+TOLERANCIA_RENOVACAO = 60          # E4: resposta da renovação perdida (F01)
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_DESAFIO = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_STATE = re.compile(r"^[A-Za-z0-9._~-]{32,256}$")
+OPERACOES = ("criar", "alterar", "apagar")
+TIPOS_GEOMETRIA = ("Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon")
+TIPOS_CAMPO = ("texto", "inteiro", "decimal", "data", "data_hora", "logico")
 
 
 def _versao(texto):
@@ -36,8 +49,116 @@ def _erro(codigo, **dados):
     return _ok(dados, codigo)
 
 
+def _iso(t):
+    if t is None:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+
+
+def _inteiro(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _texto(x, maximo):
+    return isinstance(x, str) and bool(x.strip()) and len(x) <= maximo
+
+
+def destino_valido(d):
+    """Exatamente UM destino (contrato 5, E6). Projeto: qualquer id (demonstração)."""
+    if not isinstance(d, dict):
+        return False
+    chaves = set(d)
+    if chaves == {"projeto_id"}:
+        return _texto(d["projeto_id"], 128) and d["projeto_id"] != "sem_projeto"
+    if chaves == {"sem_projeto"}:
+        return d["sem_projeto"] is True
+    if chaves == {"novo_projeto_nome", "novo_projeto_id"}:
+        return _texto(d["novo_projeto_nome"], 80) and bool(_UUID.match(str(d["novo_projeto_id"])))
+    return False
+
+
+def _mudanca_valida(m):
+    if not isinstance(m, dict) or m.get("op") not in OPERACOES:
+        return "op"
+    if not _texto(m.get("fm_id"), 128):
+        return "fm_id"
+    if m["op"] == "criar":
+        g = m.get("geometria")
+        if not isinstance(g, dict) or not isinstance(g.get("type"), str):
+            return "geometria"
+        if m.get("atributos") is not None and not isinstance(m["atributos"], dict):
+            return "atributos"
+        return None
+    if not _inteiro(m.get("fm_rev_base")) or m["fm_rev_base"] < 0:
+        return "fm_rev_base"
+    if m.get("lote_anterior") is not None and not _UUID.match(str(m["lote_anterior"])):
+        return "lote_anterior"
+    if m["op"] == "alterar":
+        g = m.get("geometria")
+        if g is not None and (not isinstance(g, dict) or not isinstance(g.get("type"), str)):
+            return "geometria"
+        if m.get("atributos") is not None and not isinstance(m["atributos"], dict):
+            return "atributos"
+    return None
+
+
+def _camada_valida(c):
+    if not isinstance(c, dict):
+        return "camadas"
+    if ("fm_layer_id" in c) == ("nova_camada" in c):
+        return "camada"
+    if "fm_layer_id" in c and not _texto(c["fm_layer_id"], 128):
+        return "fm_layer_id"
+    if "nova_camada" in c:
+        n = c["nova_camada"]
+        if not isinstance(n, dict) or not _texto(n.get("fm_layer_id"), 128) or not _texto(n.get("nome"), 120):
+            return "nova_camada"
+        if n.get("tipo_geometria") not in TIPOS_GEOMETRIA:
+            return "tipo_geometria"
+        for campo in n.get("campos") or []:
+            if not isinstance(campo, dict) or not _texto(campo.get("nome"), 64) or campo.get("tipo") not in TIPOS_CAMPO:
+                return "campos"
+    if not isinstance(c.get("mudancas"), list) or not c["mudancas"]:
+        return "mudancas"
+    for m in c["mudancas"]:
+        e = _mudanca_valida(m)
+        if e:
+            return e
+    return None
+
+
+def validar_lote(corpo, max_mudancas):
+    """(None, None) = lote; (400, detalhe) ou (413, None) = recusado. Só a ESTRUTURA."""
+    if not isinstance(corpo, dict):
+        return 400, "corpo"
+    if not _inteiro(corpo.get("versao_formato")) or corpo["versao_formato"] < 1:
+        return 400, "versao_formato"
+    if not _UUID.match(str(corpo.get("id_lote"))):
+        return 400, "id_lote"
+    if not destino_valido(corpo.get("destino")):
+        return 400, "destino"
+    if corpo.get("computador") is not None and not isinstance(corpo["computador"], str):
+        return 400, "computador"
+    for k in ("parte", "total_partes"):
+        if corpo.get(k) is not None and (not _inteiro(corpo[k]) or corpo[k] < 1):
+            return 400, k
+    if corpo.get("parte") and corpo.get("total_partes") and corpo["parte"] > corpo["total_partes"]:
+        return 400, "parte"
+    camadas = corpo.get("camadas")
+    if not isinstance(camadas, list) or not camadas or len(camadas) > 500:
+        return 400, "camadas"
+    n = sum(len(c.get("mudancas") or []) for c in camadas if isinstance(c, dict))
+    if n > max_mudancas:
+        return 413, None
+    for c in camadas:
+        e = _camada_valida(c)
+        if e:
+            return 400, e
+    return None, None
+
+
 class ServidorFalso(object):
-    URL_SITE = "https://forestmapgeo.com.br/conta/qgis?pedido="
+    URL_SITE = "https://forestmapgeo.com.br/conta/?qgis="
 
     def __init__(self, relogio=None):
         self.relogio = relogio or time.time
@@ -54,8 +175,9 @@ class ServidorFalso(object):
         self._pedidos_conexao = {}
         self._codigos = {}
         self._codigos_reserva = {}
-        self._chaves = {}
-        self._renovacoes = {}
+        self._chaves = {}             # chave -> {uid, conexao, expira}
+        self._renovacoes = {}         # renovação -> {uid, conexao, expira, revogada, computador, trocada}
+        self._conexoes = {}           # id -> {computador, desligada}
         self.lotes = {}
         self._ordem = 0
         self._falhar = 0
@@ -74,14 +196,16 @@ class ServidorFalso(object):
         self._cair_depois = n
 
     def aprovar_no_site(self, pedido_id, negar=False):
-        """O que o site faria em "Liberar": devolve o endereço de retorno local."""
+        """O que o site faria em "Liberar": devolve o endereço de retorno local,
+        montado SÓ com a porta e o state que o plugin gravou no pedido (E5)."""
         p = self._pedidos_conexao[pedido_id]
+        state = quote(p["state"], safe="")
         if negar:
-            return "http://127.0.0.1:%d/retorno?error=negado&state=%s" % (p["porta"], p["state"])
-        code = secrets.token_urlsafe(24)
+            return "http://127.0.0.1:%d/retorno?error=negado&state=%s" % (p["porta"], state)
+        code = secrets.token_urlsafe(32)
         self._codigos[code] = {"desafio": p["desafio"], "expira": self.relogio() + 120, "usado": False,
                                "computador": p["computador"]}
-        return "http://127.0.0.1:%d/retorno?code=%s&state=%s" % (p["porta"], code, p["state"])
+        return "http://127.0.0.1:%d/retorno?code=%s&state=%s" % (p["porta"], code, state)
 
     def gerar_codigo_reserva(self):
         codigo = "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(8))
@@ -95,6 +219,8 @@ class ServidorFalso(object):
     def revogar_tudo(self):
         for dados in self._renovacoes.values():
             dados["revogada"] = True
+        for c in self._conexoes.values():
+            c["desligada"] = True
         self._chaves.clear()
 
     def adicionar_projeto(self, projeto, dados_gpkg):
@@ -116,6 +242,16 @@ class ServidorFalso(object):
             raise ErroRede("resposta perdida (simulada)")
         return resposta
 
+    @staticmethod
+    def _corpo(pedido):
+        if not pedido.corpo:
+            return {}
+        try:
+            dados = json.loads(pedido.corpo.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        return dados if isinstance(dados, dict) else None
+
     def _atender(self, pedido):
         cab = dict((k.lower(), v) for k, v in pedido.cabecalhos.items())
         if _versao(cab.get("x-forestmap-plugin", "0")) < _versao(self.versao_minima):
@@ -128,32 +264,37 @@ class ServidorFalso(object):
         if not caminho.startswith(PREFIXO + "/"):
             return _erro(404, erro="rota")
         rota = caminho[len(PREFIXO):]
-        try:
-            corpo = json.loads(pedido.corpo.decode("utf-8")) if pedido.corpo else {}
-        except (ValueError, UnicodeDecodeError):
-            return _erro(400, erro="formato_invalido")
-        if pedido.metodo == "POST" and rota.startswith("/conectar/"):
+        if rota in ("/conectar/iniciar", "/conectar/trocar", "/conectar/codigo", "/renovar", "/desconectar"):
+            if pedido.metodo != "POST":
+                return _erro(405, erro="metodo")
+            corpo = self._corpo(pedido)
+            if corpo is None:
+                return _erro(400, erro="formato_invalido")
+            if rota == "/renovar":
+                return self._renovar(corpo)
+            if rota == "/desconectar":
+                return self._desconectar(corpo, cab)
             return self._conectar(rota, corpo)
-        if pedido.metodo == "POST" and rota == "/renovar":
-            return self._renovar(corpo)
-        uid = self._autenticar(cab)
-        if uid is None:
+        auth = self._autenticar(cab)
+        if auth is None:
             return _erro(401, erro="chave_vencida")
-        if pedido.metodo == "POST" and rota == "/desconectar":
-            ren = self._renovacoes.get(corpo.get("renovacao"))
-            if ren:
-                ren["revogada"] = True
-            return _ok({})
-        if pedido.metodo == "GET" and rota == "/conta":
-            dados = dict(self.conta)
-            return _ok(dados)
         estado = self.conta["estado"]
-        if pedido.metodo == "GET" and rota == "/projetos":
+        if rota == "/conta":
+            if pedido.metodo != "GET":
+                return _erro(405, erro="metodo")
+            dados = dict(self.conta)
+            dados["computador"] = self._conexoes.get(auth["conexao"], {}).get("computador") or ""
+            return _ok(dados)
+        if rota == "/projetos":
+            if pedido.metodo != "GET":
+                return _erro(405, erro="metodo")
             if estado == "fechado":
                 return _erro(403, erro="sem_acesso", estado=estado)
             return _ok({"projetos": self.projetos})
         m = re.match(r"^/projetos/([^/]+)/gpkg$", rota)
-        if pedido.metodo == "GET" and m:
+        if m:
+            if pedido.metodo != "GET":
+                return _erro(405, erro="metodo")
             if estado == "fechado":
                 return _erro(403, erro="sem_acesso", estado=estado)
             pid = m.group(1)
@@ -165,12 +306,16 @@ class ServidorFalso(object):
                 return Resposta(304, b"", {"ETag": '"%s"' % h})
             return Resposta(200, dados, {"ETag": '"%s"' % h,
                                          "Content-Type": "application/geopackage+sqlite3"})
-        if pedido.metodo == "POST" and rota == "/lotes":
+        if rota == "/lotes":
+            if pedido.metodo != "POST":
+                return _erro(405, erro="metodo")
             if estado != "liberado":
                 return _erro(403, erro="sem_acesso", estado=estado)
-            return self._receber_lote(corpo, len(pedido.corpo or b""))
+            return self._receber_lote(pedido.corpo or b"")
         m = re.match(r"^/lotes/([^/]+)$", rota)
-        if pedido.metodo == "GET" and m:
+        if m:
+            if pedido.metodo != "GET":
+                return _erro(405, erro="metodo")
             lote = self.lotes.get(m.group(1))
             if not lote:
                 return _erro(404, erro="lote")
@@ -178,28 +323,46 @@ class ServidorFalso(object):
         return _erro(404, erro="rota")
 
     # ---- conectar -------------------------------------------------------------------
-    def _emitir_chaves(self, computador):
-        chave = secrets.token_urlsafe(32)
-        renovacao = secrets.token_urlsafe(48)
+    def _emitir_chaves(self, computador, conexao=None):
         agora = self.relogio()
-        self._chaves[chave] = {"uid": "demo", "expira": agora + self.ttl_chave}
-        self._renovacoes[renovacao] = {"uid": "demo", "expira": agora + self.ttl_renovacao,
-                                       "revogada": False, "computador": computador}
+        conexao = conexao or secrets.token_urlsafe(16)
+        self._conexoes.setdefault(conexao, {"computador": computador, "desligada": False})
+        chave = secrets.token_urlsafe(32)
+        renovacao = secrets.token_urlsafe(32)
+        self._chaves[chave] = {"uid": "demo", "conexao": conexao, "expira": agora + self.ttl_chave}
+        self._renovacoes[renovacao] = {"uid": "demo", "conexao": conexao, "expira": agora + self.ttl_renovacao,
+                                       "revogada": False, "computador": computador, "trocada": None}
         if computador and computador not in self.computadores:
             self.computadores.append(computador)
-        return _ok({"chave": chave, "expira_em": self.ttl_chave, "renovacao": renovacao,
-                    "renovacao_expira_em": self.ttl_renovacao})
+        return {"chave": chave, "expira_em": self.ttl_chave, "renovacao": renovacao,
+                "renovacao_expira_em": self.ttl_renovacao}
+
+    def _desligar_conexao(self, conexao):
+        if conexao in self._conexoes:
+            self._conexoes[conexao]["desligada"] = True
+        for r in self._renovacoes.values():
+            if r["conexao"] == conexao:
+                r["revogada"] = True
+        for k in [k for k, v in self._chaves.items() if v["conexao"] == conexao]:
+            del self._chaves[k]
 
     def _conectar(self, rota, corpo):
         agora = self.relogio()
         if rota == "/conectar/iniciar":
-            if corpo.get("metodo_desafio") != "S256" or not corpo.get("desafio") or not corpo.get("state"):
-                return _erro(400, erro="formato_invalido")
-            pedido_id = secrets.token_urlsafe(12)
+            if not _DESAFIO.match(str(corpo.get("desafio") or "")):
+                return _erro(400, erro="formato_invalido", detalhe="desafio")
+            if corpo.get("metodo_desafio") != "S256":
+                return _erro(400, erro="formato_invalido", detalhe="metodo_desafio")
+            if not _STATE.match(str(corpo.get("state") or "")):
+                return _erro(400, erro="formato_invalido", detalhe="state")
+            porta = corpo.get("porta")
+            if not _inteiro(porta) or not 1024 <= porta <= 65535:
+                return _erro(400, erro="formato_invalido", detalhe="porta")
+            pedido_id = secrets.token_urlsafe(16)
             self._pedidos_conexao[pedido_id] = {
-                "desafio": corpo["desafio"], "state": corpo["state"], "porta": int(corpo.get("porta") or 0),
+                "desafio": corpo["desafio"], "state": corpo["state"], "porta": porta,
                 "computador": corpo.get("computador")}
-            return _ok({"url": self.URL_SITE + pedido_id, "expira_em": 300, "pedido": pedido_id})
+            return _ok({"url": URL_CONSENTIMENTO % pedido_id, "expira_em": 300, "pedido": pedido_id})
         if rota == "/conectar/trocar":
             dados = self._codigos.get(corpo.get("code"))
             if not dados or dados["usado"] or dados["expira"] < agora:
@@ -210,22 +373,50 @@ class ServidorFalso(object):
             ).decode("ascii").rstrip("=")
             if not secrets.compare_digest(calculado, dados["desafio"]):
                 return _erro(400, erro="codigo_invalido")
-            return self._emitir_chaves(dados.get("computador"))
+            if self.conta["estado"] == "fechado":
+                return _erro(403, erro="sem_acesso", estado="fechado")
+            return _ok(self._emitir_chaves(dados.get("computador")))
         if rota == "/conectar/codigo":
-            codigo = (corpo.get("codigo") or "").upper()
+            codigo = re.sub(r"[\s\-]", "", corpo.get("codigo") or "").upper()
             dados = self._codigos_reserva.get(codigo)
             if not dados or dados["usado"] or dados["expira"] < agora:
                 return _erro(400, erro="codigo_invalido")
             dados["usado"] = True
-            return self._emitir_chaves(corpo.get("computador"))
+            if self.conta["estado"] == "fechado":
+                return _erro(403, erro="sem_acesso", estado="fechado")
+            return _ok(self._emitir_chaves(corpo.get("computador")))
         return _erro(404, erro="rota")
 
     def _renovar(self, corpo):
+        """E4: a renovação é TROCADA a cada uso. A velha, até 60 s depois, devolve o
+        MESMO par (a resposta se perdeu, F01); depois disso = cópia roubada: a
+        conexão inteira é desligada."""
+        agora = self.relogio()
         dados = self._renovacoes.get(corpo.get("renovacao"))
-        if not dados or dados["revogada"] or dados["expira"] < self.relogio():
+        if not dados or dados["revogada"] or dados["expira"] < agora:
             return _erro(401, erro="renovacao_invalida")
-        dados["revogada"] = True       # a renovação é trocada a cada uso
-        return self._emitir_chaves(dados.get("computador"))
+        if dados["trocada"] is not None:
+            if agora <= dados["trocada"]["em"] + TOLERANCIA_RENOVACAO:
+                return _ok(dict(dados["trocada"]["par"]))
+            self._desligar_conexao(dados["conexao"])
+            return _erro(401, erro="renovacao_invalida")
+        if self.conta["estado"] == "fechado":
+            return _erro(403, erro="sem_acesso", estado="fechado")
+        par = self._emitir_chaves(dados.get("computador"), dados["conexao"])
+        dados["trocada"] = {"em": agora, "par": par}
+        return _ok(par)
+
+    def _desconectar(self, corpo, cab):
+        """2.5: desliga pela renovação (ou pela chave, mesmo vencida); 200 {} sempre."""
+        ren = self._renovacoes.get(corpo.get("renovacao"))
+        if ren:
+            self._desligar_conexao(ren["conexao"])
+            return _ok({})
+        valor = cab.get("authorization", "")
+        dados = self._chaves.get(valor[7:]) if valor.startswith("Bearer ") else None
+        if dados:
+            self._desligar_conexao(dados["conexao"])
+        return _ok({})
 
     def _autenticar(self, cab):
         valor = cab.get("authorization", "")
@@ -234,34 +425,45 @@ class ServidorFalso(object):
         dados = self._chaves.get(valor[7:])
         if not dados or dados["expira"] < self.relogio():
             return None
-        return dados["uid"]
+        if self._conexoes.get(dados["conexao"], {}).get("desligada"):
+            return None
+        return dados
 
     # ---- lotes ----------------------------------------------------------------------
     def _situacao(self, lote):
         return {"id_lote": lote["id_lote"], "situacao": lote["situacao"], "ordem": lote["ordem"],
-                "conflitos": lote["conflitos"], "motivo": lote.get("motivo")}
+                "conflitos": lote["conflitos"], "motivo": lote.get("motivo"),
+                "aplicado_em": lote.get("aplicado_em")}
 
-    def _receber_lote(self, corpo, tamanho):
-        id_lote = corpo.get("id_lote")
-        if corpo.get("versao_formato") != 1 or not id_lote or not isinstance(corpo.get("camadas"), list):
-            return _erro(400, erro="formato_invalido")
-        destino = corpo.get("destino") or {}
-        if sum(1 for k in ("projeto_id", "novo_projeto_nome", "sem_projeto") if destino.get(k)) != 1:
-            return _erro(400, erro="formato_invalido", detalhe="destino")
+    def _grande_demais(self):
+        return _erro(413, erro="grande_demais", max_mudancas=self.max_mudancas, max_bytes=self.max_bytes)
+
+    def _receber_lote(self, bruto):
+        """Ordem do servidor: (426, chave, liberado já passaram) -> tamanho (413) ->
+        estrutura (400) -> já recebido (409) -> aceito (202)."""
+        if len(bruto) > self.max_bytes:
+            return self._grande_demais()
+        try:
+            corpo = json.loads(bruto.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return _erro(400, erro="formato_invalido", detalhe="json")
+        codigo, detalhe = validar_lote(corpo, self.max_mudancas)
+        if codigo == 413:
+            return self._grande_demais()
+        if codigo:
+            return _erro(400, erro="formato_invalido", detalhe=detalhe)
+        id_lote = corpo["id_lote"]
         if id_lote in self.lotes:
             dados = self._situacao(self.lotes[id_lote])
             dados["ja_recebido"] = True
             return _ok(dados, 409)
-        n = sum(len(c.get("mudancas") or []) for c in corpo["camadas"])
-        if n > self.max_mudancas or tamanho > self.max_bytes:
-            return _erro(413, erro="grande_demais", max_mudancas=self.max_mudancas,
-                         max_bytes=self.max_bytes)
         self._ordem += 1
         lote = {"id_lote": id_lote, "situacao": "recebido", "ordem": self._ordem, "conflitos": 0,
-                "corpo": corpo}
+                "motivo": None, "aplicado_em": None, "corpo": corpo}
         if self.conflitos_proximo_lote:
             lote["situacao"] = "aplicado_com_conflito"
             lote["conflitos"] = self.conflitos_proximo_lote
+            lote["aplicado_em"] = _iso(self.relogio())
             self.conflitos_proximo_lote = 0
         self.lotes[id_lote] = lote
         return _ok(self._situacao(lote), 202)
@@ -279,6 +481,7 @@ class ServidorFalso(object):
         for lote in self.lotes.values():
             if lote["situacao"] == "recebido":
                 lote["situacao"] = "aplicado"
+                lote["aplicado_em"] = _iso(self.relogio())
 
 
 def ler_retorno(url):

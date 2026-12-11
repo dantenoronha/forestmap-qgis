@@ -142,6 +142,19 @@ def montar_lotes(resultados, destino, computador, registro, agora_iso,
     return lotes
 
 
+def fixar_destino_novo(destino, guardado=None, novo_id=novo_uuid):
+    """P3a E6: projeto NOVO leva o id que o plugin propõe (uuid4), gerado UMA vez
+    por destino e guardado junto do envio. As partes de um envio dividido e o
+    reenvio depois de a rede cair levam o MESMO id (senão nasceriam dois
+    projetos com o mesmo nome). Devolve (destino, id_para_guardar ou None)."""
+    destino = dict(destino or {})
+    if not destino.get("novo_projeto_nome"):
+        return destino, None
+    pid = destino.get("novo_projeto_id") or guardado or novo_id()
+    destino["novo_projeto_id"] = pid
+    return destino, pid
+
+
 def registrar_aceite(lote, estados, registro, resposta, hora_iso):
     """Lote aceito pelo servidor (202 ou 409): vira "Enviado" e passa a ser a
     referência das próximas comparações. `estados`: chave_local -> EstadoCamada."""
