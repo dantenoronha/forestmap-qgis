@@ -24,6 +24,42 @@ def test_gravar_base_e_manifesto(tmp_path):
     assert not os.path.exists(cb.caminho_base("p1") + ".parcial")
 
 
+def test_base_nova_com_a_velha_ainda_aberta(tmp_path):
+    """P1b Q-14: no QGIS a base velha fica aberta uns segundos depois da comparação;
+    no Windows um arquivo aberto não pode ser substituído. A base nova não pode depender disso."""
+    cb = CopiaBase(str(tmp_path))
+    m1 = cb.gravar_base("p1", b"versao 1", "X")
+    velha = cb.caminho_base("p1")
+    with open(velha, "rb"):
+        m2 = cb.gravar_base("p1", b"versao 2", "X")
+        nova = cb.caminho_base("p1")
+        assert nova != velha
+        assert cb.base_valida("p1") and m2["hash"] != m1["hash"]
+        with open(nova, "rb") as f:
+            assert f.read() == b"versao 2"
+        destino = cb.criar_copia_trabalho("p1", "Fazenda")
+        with open(destino, "rb") as f:
+            assert f.read() == b"versao 2"
+    # depois que a velha foi solta, a próxima gravação a apaga
+    cb.gravar_base("p1", b"versao 3", "X")
+    sobras = sorted(n for n in os.listdir(cb.pasta("p1")) if n.startswith("base"))
+    assert sobras == [os.path.basename(cb.caminho_base("p1"))]
+
+
+def test_nome_da_base_no_manifesto_nao_sai_da_pasta(tmp_path):
+    cb = CopiaBase(str(tmp_path))
+    cb.gravar_base("p1", b"abc", "X")
+    caminho_manifesto = os.path.join(cb.pasta("p1"), "manifesto.json")
+    with open(caminho_manifesto, "r", encoding="utf-8") as f:
+        texto = f.read()
+    import json
+    dados = json.loads(texto)
+    dados["arquivo"] = "..\\..\\fora.gpkg"
+    with open(caminho_manifesto, "w", encoding="utf-8") as f:
+        json.dump(dados, f)
+    assert cb.caminho_base("p1") == os.path.join(cb.pasta("p1"), "base.gpkg")
+
+
 def test_hash_que_nao_bate_nao_grava(tmp_path):
     cb = CopiaBase(str(tmp_path))
     with pytest.raises(ErroIntegridade):

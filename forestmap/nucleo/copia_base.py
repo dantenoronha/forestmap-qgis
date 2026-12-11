@@ -2,13 +2,14 @@
 # Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
 """C4 — Cópia-base: o .gpkg baixado, guardado na pasta do PERFIL do QGIS.
 
-    <raiz>/projetos/<projeto>/base.gpkg        cópia-base (referência; ninguém edita)
+    <raiz>/projetos/<projeto>/base-<hash>.gpkg cópia-base (referência; ninguém edita)
     <raiz>/projetos/<projeto>/<nome>.gpkg      cópia de trabalho (aberta no QGIS)
     <raiz>/projetos/<projeto>/manifesto.json   hash, nome, quando baixou
     <raiz>/projetos/<projeto>/envio.json       estado das camadas e registro de lotes
 
 A raiz quem dá é a ponte (pasta do perfil); aqui só caminhos e arquivos.
 """
+import contextlib
 import hashlib
 import io
 import json
@@ -17,6 +18,7 @@ import re
 import shutil
 
 VERSAO_MANIFESTO = 1
+_NOME_BASE = re.compile(r"^base-[0-9a-f]{16}\.gpkg$")
 
 
 class ErroIntegridade(Exception):
@@ -57,7 +59,20 @@ class CopiaBase(object):
         return os.path.join(self.raiz, "projetos", nome_seguro(projeto_id))
 
     def caminho_base(self, projeto_id):
-        return os.path.join(self.pasta(projeto_id), "base.gpkg")
+        """O arquivo da base tem o hash no nome (base-<hash>.gpkg): uma base nova
+        nunca é gravada por cima da velha, que o QGIS pode ainda estar segurando
+        (no Windows o arquivo aberto não pode ser substituído)."""
+        arquivo = (self.ler_manifesto(projeto_id) or {}).get("arquivo") or ""
+        if not _NOME_BASE.match(arquivo):
+            arquivo = "base.gpkg"
+        return os.path.join(self.pasta(projeto_id), arquivo)
+
+    def _apagar_bases_velhas(self, projeto_id, manter):
+        pasta = self.pasta(projeto_id)
+        for nome in os.listdir(pasta):
+            if nome != manter and (_NOME_BASE.match(nome) or nome.startswith("base.gpkg")):
+                with contextlib.suppress(OSError):  # ainda aberta no QGIS: sai na próxima vez
+                    os.remove(os.path.join(pasta, nome))
 
     def caminho_trabalho(self, projeto_id, nome):
         return os.path.join(self.pasta(projeto_id), nome_seguro(nome) + ".gpkg")
@@ -75,11 +90,15 @@ class CopiaBase(object):
         if hash_servidor and hash_servidor.lower() != h:
             raise ErroIntegridade("hash do arquivo baixado não confere")
         os.makedirs(self.pasta(projeto_id), exist_ok=True)
-        _gravar_atomico(self.caminho_base(projeto_id), dados)
+        arquivo = "base-%s.gpkg" % h[:16]
+        caminho = os.path.join(self.pasta(projeto_id), arquivo)
+        if not (os.path.isfile(caminho) and sha256_de_arquivo(caminho) == h):
+            _gravar_atomico(caminho, dados)
         manifesto = {"versao": VERSAO_MANIFESTO, "projeto_id": projeto_id, "nome": nome,
-                     "hash": h, "baixado_em": agora_iso}
+                     "hash": h, "baixado_em": agora_iso, "arquivo": arquivo}
         _gravar_atomico(self._manifesto(projeto_id),
                         json.dumps(manifesto, ensure_ascii=False, indent=1).encode("utf-8"))
+        self._apagar_bases_velhas(projeto_id, arquivo)
         return manifesto
 
     def ler_manifesto(self, projeto_id):

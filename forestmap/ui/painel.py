@@ -533,7 +533,9 @@ class PainelForestMap(QDockWidget):
         return quadro
 
     def abrir_projeto(self, p):
+        """Baixa (se mudou) e abre. True só se a cópia de trabalho foi refeita."""
         pid = p["id"]
+        nome = p.get("nome") or pid
         try:
             hash_local = (self.copia.ler_manifesto(pid) or {}).get("hash") if self.copia.base_valida(pid) else None
             dados, etag = self.cliente.baixar_gpkg(pid, hash_local)
@@ -541,15 +543,30 @@ class PainelForestMap(QDockWidget):
                 self.copia.gravar_base(pid, dados, p.get("nome"), p.get("hash") or etag, _agora_iso())
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
-            return
+            return False
         except ErroIntegridade:
             self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo="hash"))
-            return
+            return False
+        except OSError as erro:
+            self._log("erro ao gravar a base: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
+            return False
         ponte.fechar_projeto(pid)
-        caminho = self.copia.criar_copia_trabalho(pid, p.get("nome") or pid)
-        ponte.abrir_projeto(caminho, p.get("nome") or pid, pid)
+        refeita = True
+        try:
+            caminho = self.copia.criar_copia_trabalho(pid, nome)
+        except OSError as erro:
+            self._log("erro ao refazer a cópia de trabalho: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
+            caminho = self.copia.caminho_trabalho(pid, nome)
+            refeita = False
+            if not os.path.isfile(caminho):
+                self._desenhar_cartoes()
+                return False
+        ponte.abrir_projeto(caminho, nome, pid)
         self._log("projeto aberto: %s" % pid)
         self._desenhar_cartoes()
+        return refeita
 
     def atualizar_projeto(self, p):
         pid = p["id"]
@@ -568,10 +585,14 @@ class PainelForestMap(QDockWidget):
         self._atualizar_situacao_lotes(registro)
         aplicados = [i for i, d in registro.aceitos.items()
                      if d.get("situacao") in ("aplicado", "aplicado_com_conflito")]
+        # P1b Q-14: só esquece o que foi enviado DEPOIS que a base nova entrou;
+        # se a troca falhar, o envio guardado continua valendo (nada sai em dobro).
+        if not self.abrir_projeto(p):
+            self._gravar_envio(destino_chave, estados, registro)
+            return
         for estado in estados.values():
             limpar_apos_atualizar(estado, aplicados)
         self._gravar_envio(destino_chave, estados, registro)
-        self.abrir_projeto(p)
 
     # ======================================================================
     # Enviar ao celular

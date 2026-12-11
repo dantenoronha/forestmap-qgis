@@ -119,6 +119,8 @@ ERRO_ATUALIZAR_PLUGIN = ("Esta versão do plugin ficou velha. Atualize em "
 ERRO_LIMITE = "Muitos pedidos seguidos. Espere um minuto e tente de novo."
 ERRO_SESSAO = "A conexão deste computador expirou. Conecte de novo."
 ERRO_GRANDE = "O envio ficou grande demais; ele foi dividido em partes menores."
+ERRO_ARQUIVO_EM_USO = ("O arquivo do projeto ainda está em uso no QGIS. Espere alguns segundos e "
+                       "toque em Atualizar de novo.")
 ERRO_SERVIDOR = "O ForestMap não respondeu como esperado ({codigo}). Tente mais tarde."
 
 # ---- Recusas do núcleo (F09, F11, F12, H) ----------------------------------
