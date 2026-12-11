@@ -85,6 +85,22 @@ def listar_camadas(caminho):
         _fechar(conexao)
 
 
+_ORDEM_FAMILIA = {"Point": 0, "LineString": 1, "Polygon": 2}
+
+
+def ordem_desenho(camadas):
+    """Ordem no grupo do QGIS (o primeiro fica por cima): pontos, linhas e por
+    último polígonos, para a área não cobrir ponto nem trilha. Mesmo tipo: por nome."""
+    import unicodedata
+    from .feicao import familia
+
+    def sem_acento(texto):
+        return "".join(ch for ch in unicodedata.normalize("NFD", texto or "")
+                       if not unicodedata.combining(ch)).lower()
+    return sorted(camadas, key=lambda c: (_ORDEM_FAMILIA.get(familia(c.get("tipo_geom")), 3),
+                                          sem_acento(c.get("nome"))))
+
+
 def _tipo_geojson(tipo_gpkg):
     mapa = {"POINT": "Point", "MULTIPOINT": "MultiPoint", "LINESTRING": "LineString",
             "MULTILINESTRING": "MultiLineString", "POLYGON": "Polygon", "MULTIPOLYGON": "MultiPolygon"}

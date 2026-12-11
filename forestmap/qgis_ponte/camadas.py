@@ -34,7 +34,7 @@ def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id):
     grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
     grupo.setCustomProperty(PROP_PROJETO, projeto_id)
     abertas = []
-    for c in gpkg.listar_camadas(caminho_gpkg):
+    for c in gpkg.ordem_desenho(gpkg.listar_camadas(caminho_gpkg)):
         uri = "%s|layername=%s" % (caminho_gpkg, c["tabela"])
         camada = QgsVectorLayer(uri, c["nome"], "ogr")
         if not camada.isValid():
