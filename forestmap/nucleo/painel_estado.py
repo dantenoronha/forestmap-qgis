@@ -16,8 +16,8 @@ TELA_A = "A"                  # primeira vez / desconectado
 TELA_C = "C"                  # sem assinatura
 TELA_PRINCIPAL = "principal"  # (com faixa E quando soBaixar)
 
-ESTILO_OK, ESTILO_ESPERA, ESTILO_PENDENTE, ESTILO_AVISO, ESTILO_NAO, ESTILO_CONFLITO = (
-    "ok", "espera", "pendente", "aviso", "nao", "conflito")
+ESTILO_OK, ESTILO_ESPERA, ESTILO_PENDENTE, ESTILO_AVISO, ESTILO_NAO = (
+    "ok", "espera", "pendente", "aviso", "nao")
 
 _DATA = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?")
 
@@ -128,26 +128,11 @@ def marcacao_inicial(envio_ligado, resultado, projeto_da_camada, projeto_destino
     return True, True
 
 
-def conflitos_pendentes(registro, chave):
-    """P1c O-2: conflitos ainda abertos no app desta camada, somando TODOS os lotes
-    dela (não só o último). Continua depois de Atualizar; zera quando o servidor
-    disser que foi resolvido (situação "aplicado", conflitos 0)."""
-    total = 0
-    for dados in (registro.aceitos if registro else {}).values():
-        if chave in (dados.get("camadas") or []):
-            total += max(0, int(dados.get("conflitos") or 0))
-    return total
-
-
-def texto_conflitos(n):
-    return textos.SIT_CONFLITO_UM if n == 1 else textos.SIT_CONFLITO_VARIOS.format(n=n)
-
-
 def lotes_para_consultar(registro, limite=10):
-    """Lotes cuja situação ainda pode mudar no servidor: "recebido" (o celular não
-    aplicou) e "aplicado_com_conflito" (conflito ainda não resolvido). Mais novos primeiro."""
+    """Lotes cuja situação ainda pode mudar no servidor: "recebido" (o celular ainda
+    não aplicou). Mais novos primeiro."""
     abertos = sorted([(d.get("hora") or "", i) for i, d in registro.aceitos.items()
-                      if d.get("situacao") in ("recebido", "aplicado_com_conflito")], reverse=True)
+                      if d.get("situacao") == "recebido"], reverse=True)
     return [i for _hora, i in abertos[:limite]]
 
 
@@ -169,9 +154,6 @@ def situacao_camada(resultado, registro, chave, hoje, aguardando=False):
                 ultimo = dados
     n, a, d = resultado.contagem()
     if not (n or a or d):
-        conflitos = conflitos_pendentes(registro, chave)
-        if conflitos:
-            return texto_conflitos(conflitos), ESTILO_CONFLITO
         if ultimo is None:
             return textos.SIT_SEM_MUDANCA, ESTILO_NAO
         return textos.SIT_ENVIADO.format(hora=quando(ultimo.get("hora"), hoje)), ESTILO_OK

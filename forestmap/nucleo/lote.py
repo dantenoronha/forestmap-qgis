@@ -56,7 +56,7 @@ class RegistroEnvio(object):
 
     def __init__(self, pendentes=None, aceitos=None):
         self.pendentes = dict(pendentes or {})   # hash do conteúdo -> {id_lote, criado_em}
-        self.aceitos = dict(aceitos or {})       # id_lote -> {ordem, hora, situacao, conflitos, camadas}
+        self.aceitos = dict(aceitos or {})       # id_lote -> {ordem, hora, situacao, camadas}
 
     def para_dict(self):
         return {"pendentes": self.pendentes, "aceitos": self.aceitos}
@@ -64,7 +64,25 @@ class RegistroEnvio(object):
     @classmethod
     def de_dict(cls, dados):
         dados = dados or {}
-        return cls(dados.get("pendentes"), dados.get("aceitos"))
+        aceitos = {}
+        for id_lote, d in (dados.get("aceitos") or {}).items():
+            d = dict(d)
+            d.pop("conflitos", None)                 # registro de antes da P4
+            if "situacao" in d:
+                d["situacao"] = situacao_do_lote(d)
+            aceitos[id_lote] = d
+        return cls(dados.get("pendentes"), aceitos)
+
+
+def situacao_do_lote(resposta):
+    """Situação do lote como o plugin a usa: "recebido", "aplicado" ou "recusado".
+
+    P4 D1: desde o app 1.192.1 vale a última mudança (a versão que perde vai para a
+    Lixeira do app). Lote antigo que o servidor ainda devolva como
+    "aplicado_com_conflito" conta como "aplicado"; o campo "conflitos" é ignorado.
+    """
+    situacao = (resposta or {}).get("situacao") or "recebido"
+    return "aplicado" if situacao == "aplicado_com_conflito" else situacao
 
 
 class Lote(object):
@@ -183,8 +201,7 @@ def registrar_aceite(lote, estados, registro, resposta, hora_iso):
     registro.aceitos[id_lote] = {
         "ordem": resposta.get("ordem"),
         "hora": hora_iso,
-        "situacao": resposta.get("situacao") or "recebido",
-        "conflitos": int(resposta.get("conflitos") or 0),
+        "situacao": situacao_do_lote(resposta),
         "camadas": sorted(set(chaves)),
     }
 

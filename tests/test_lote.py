@@ -7,6 +7,7 @@ import pytest
 from ajuda import Contador, F, base_pontos, copia, info_pontos, ponto
 from forestmap.nucleo.comparar import EstadoCamada, InfoCamada, comparar
 from forestmap.nucleo.lote import (RegistroEnvio, limpar_apos_atualizar, montar_lotes, registrar_aceite,
+                                   situacao_do_lote,
                                    resumo, resumo_de)
 
 AGORA = "2026-12-11T10:00:00Z"
@@ -174,7 +175,8 @@ def test_409_tambem_registra_e_limpar_apos_atualizar():
                          reg, AGORA, novo_id=Contador("L"))
     registrar_aceite(lotes[0], {"camada-pontos": est}, reg,
                      {"situacao": "aplicado_com_conflito", "ordem": 5, "conflitos": 1}, AGORA)
-    assert reg.aceitos["L-1"]["conflitos"] == 1
+    assert reg.aceitos["L-1"]["situacao"] == "aplicado"      # P4 D1: lote antigo = aplicado
+    assert "conflitos" not in reg.aceitos["L-1"]
     assert est.enviado and est.ids_locais
     limpar_apos_atualizar(est, ["L-1"])
     assert est.enviado == {} and est.ids_locais == {}
@@ -249,3 +251,23 @@ def test_p1d_copia_colada_depois_de_enviada_fica_enviada():
     atuais.remove(colada)                                    # apagou a cópia
     r4 = comparar(info_pontos(), base_pontos(), atuais, est, ids)
     assert [(m.op, m.fm_id) for m in r4.mudancas] == [("apagar", "id-1")]
+
+
+# ---- P4 D1: vale a última mudança; "conflito" não existe mais no plugin ----------
+def test_p4_situacao_do_lote_antigo_com_conflito_vira_aplicado():
+    assert situacao_do_lote({"situacao": "aplicado_com_conflito", "conflitos": 2}) == "aplicado"
+    assert situacao_do_lote({"situacao": "aplicado", "conflitos": 0}) == "aplicado"
+    assert situacao_do_lote({"situacao": "recebido"}) == "recebido"
+    assert situacao_do_lote({"situacao": "recusado", "motivo": "x"}) == "recusado"
+    assert situacao_do_lote({}) == "recebido"
+    assert situacao_do_lote(None) == "recebido"
+
+
+def test_p4_registro_guardado_antes_da_p4_abre_sem_conflito():
+    reg = RegistroEnvio.de_dict({"pendentes": {}, "aceitos": {
+        "L-1": {"hora": "2026-12-11T10:00:00", "camadas": ["k"], "situacao": "aplicado_com_conflito",
+                "conflitos": 2},
+        "L-2": {"hora": "2026-12-11T11:00:00", "camadas": ["k"], "situacao": "recebido", "conflitos": 0}}})
+    assert reg.aceitos["L-1"] == {"hora": "2026-12-11T10:00:00", "camadas": ["k"], "situacao": "aplicado"}
+    assert reg.aceitos["L-2"]["situacao"] == "recebido" and "conflitos" not in reg.aceitos["L-2"]
+    assert RegistroEnvio.de_dict(reg.para_dict()).aceitos == reg.aceitos

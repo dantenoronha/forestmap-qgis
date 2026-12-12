@@ -16,7 +16,7 @@ Cobre o mapa de falhas do Estudo, seção 13.4:
 
 A "referência" de cada feição é a cópia-base, com o que este computador já
 enviou por cima (EstadoCamada.enviado). Assim um segundo envio não repete o
-primeiro e não cria conflito consigo mesmo.
+primeiro.
 """
 import unicodedata
 import uuid

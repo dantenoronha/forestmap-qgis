@@ -21,7 +21,7 @@ COR = {
     "escuro": VERDE_ESCURO, "verde_fundo": "#e3f6ed", "pilula_fundo": "#eefaf4",
     "cartao_aberto": "#f6fcf9", "rolagem": "#f1f4f3", "rolagem_alca": "#b9c3bf",
     "faixa_fundo": "#fff7e0", "faixa_linha": "#e9cf86", "faixa_texto": "#5a4710",
-    "erro_fundo": "#fdecea", "erro_linha": "#e9a39b", "erro_texto": "#6b1d14", "conflito_texto": "#8a2a1e",
+    "erro_fundo": "#fdecea", "erro_linha": "#e9a39b", "erro_texto": "#6b1d14",
     "azul_fundo": "#e6f0fd", "azul_linha": "#9dbbe6", "azul_texto": "#1d5fb8",
     "cinza_fundo": "#eef1f0", "cinza_texto": "#4a5852", "aviso_fundo": "#fff4dc", "aviso_linha": "#ecd08a",
     "aviso_texto": "#6e5100", "botao_desligado": "#66776f",
@@ -34,7 +34,7 @@ PARES_TEXTO = [
     ("aba inativa", "suave", "fundo"), ("pílula Assinante", "verde", "pilula_fundo"),
     ("mudou / enviado", "verde", "verde_fundo"), ("cartão aberto", "escuro", "cartao_aberto"),
     ("faixa amarela", "faixa_texto", "faixa_fundo"), ("aviso de erro", "erro_texto", "erro_fundo"),
-    ("conflito", "conflito_texto", "erro_fundo"), ("demonstração", "azul_texto", "azul_fundo"),
+    ("demonstração", "azul_texto", "azul_fundo"),
     ("pendente", "cinza_texto", "cinza_fundo"), ("aviso", "aviso_texto", "aviso_fundo"),
     ("botão principal", "fundo", "verde"), ("botão principal desligado", "fundo", "botao_desligado"),
     ("item escolhido no combo", "escuro", "verde_fundo"),
@@ -125,8 +125,6 @@ QLabel[estilo="pendente"] { background: %(cinza_fundo)s; color: %(cinza_texto)s;
                             padding: 1px 6px; }
 QLabel[estilo="aviso"] { background: %(aviso_fundo)s; color: %(aviso_texto)s; border: 1px solid %(aviso_linha)s;
                          border-radius: 6px; padding: 1px 6px; }
-QLabel[estilo="conflito"] { background: %(erro_fundo)s; color: %(conflito_texto)s; border: 1px solid %(erro_linha)s;
-                            border-radius: 6px; padding: 1px 6px; }
 QLabel[estilo="nao"] { background: %(fundo)s; color: %(suave)s; border: 1px dashed %(rolagem_alca)s;
                        border-radius: 6px; padding: 1px 6px; }
 """

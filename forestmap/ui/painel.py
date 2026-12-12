@@ -24,7 +24,7 @@ from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, E
                               SemAcesso, SemConexao, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
 from ..nucleo.copia_base import CopiaBase, ErroIntegridade
-from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de
+from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de, situacao_do_lote
 from ..nucleo.registro import limpar
 from ..nucleo.servidor_falso import ServidorFalso
 from ..nucleo.versao import VERSAO
@@ -174,10 +174,7 @@ class PainelForestMap(QDockWidget):
         self.combo_demo.currentIndexChanged.connect(self._demo_mudou_estado)
         linha.addWidget(self.combo_demo, 1)
         lin.addLayout(linha)
-        self.chk_conflito = QCheckBox("Próximo envio volta com 1 conflito")
-        lin.addWidget(self.chk_conflito)
         lin.addWidget(_botao("Simular celular sincronizando", acao=self._demo_simular_celular))
-        lin.addWidget(_botao("Simular conflito resolvido no app", acao=self._demo_resolver_conflito))
         return barra
 
     def _montar_tela_a(self):
@@ -620,8 +617,7 @@ class PainelForestMap(QDockWidget):
             if QMessageBox.question(self, textos.NOME, texto + "\n\nAtualizar mesmo assim?", sim | nao, nao) != sim:
                 return
         self._atualizar_situacao_lotes(registro)
-        aplicados = [i for i, d in registro.aceitos.items()
-                     if d.get("situacao") in ("aplicado", "aplicado_com_conflito")]
+        aplicados = [i for i, d in registro.aceitos.items() if d.get("situacao") == "aplicado"]
         # P1b Q-14: só esquece o que foi enviado DEPOIS que a base nova entrou;
         # se a troca falhar, o envio guardado continua valendo (nada sai em dobro).
         if not self.abrir_projeto(p):
@@ -728,8 +724,7 @@ class PainelForestMap(QDockWidget):
                 s = self.cliente.situacao_lote(id_lote)
             except (ErroRede, ErroServidor):
                 return
-            registro.aceitos[id_lote]["situacao"] = s.get("situacao") or "recebido"
-            registro.aceitos[id_lote]["conflitos"] = int(s.get("conflitos") or 0)
+            registro.aceitos[id_lote]["situacao"] = situacao_do_lote(s)
 
     def _calcular_envio(self):
         _limpar_layout(self.lista_camadas)
@@ -808,9 +803,6 @@ class PainelForestMap(QDockWidget):
         def comparar_tudo():
             return [lin["resultado"] for lin in self._comparar_camadas(camadas, projeto_destino, estados)]
 
-        if self.demo and self.chk_conflito.isChecked():
-            self.servidor_demo.conflitos_proximo_lote = 1
-            self.chk_conflito.setChecked(False)
         resultado = enviar_mudancas(self.cliente, comparar_tudo, destino, self.computador, estados, registro,
                                     _agora_local_iso)
         self._gravar_envio(chave_destino, estados, registro)
@@ -843,14 +835,6 @@ class PainelForestMap(QDockWidget):
             "assinatura_fim": fim.isoformat() if estado != "liberado" else None,
             "baixar_ate": (fim + datetime.timedelta(days=90)).isoformat() if estado != "liberado" else None})
         self.atualizar_tela()
-
-    def _demo_resolver_conflito(self):
-        if not self.demo or self.servidor_demo is None:
-            return
-        self.servidor_demo.resolver_conflitos()
-        self._mensagem("Demonstração: a pessoa resolveu os conflitos no app.")
-        if self.cliente.conectado():
-            self.atualizar_tela()
 
     def _demo_simular_celular(self):
         if not self.demo or self.servidor_demo is None:

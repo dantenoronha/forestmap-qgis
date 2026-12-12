@@ -6,7 +6,7 @@ from ajuda import Contador, F, base_pontos, copia, info_pontos, ponto
 from forestmap.nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor,
                                       FilaCheia, LimiteExcedido, SemAcesso, SemConexao, enviar_mudancas)
 from forestmap.nucleo.comparar import EstadoCamada, comparar
-from forestmap.nucleo.lote import RegistroEnvio, fixar_destino_novo, montar_lotes
+from forestmap.nucleo.lote import RegistroEnvio, fixar_destino_novo, montar_lotes, situacao_do_lote
 from forestmap.nucleo.servidor_falso import ServidorFalso
 
 
@@ -211,12 +211,23 @@ def test_413_divide_e_envia(mundo):
     assert total == 10
 
 
-def test_lote_com_conflito_aparece_na_situacao(mundo):
+def test_p4_lote_antigo_com_conflito_no_servidor_aparece_como_aplicado(mundo):
+    """P4 D1: o Worker ainda pode devolver um registro antigo "aplicado_com_conflito";
+    o plugin trata como "aplicado". A demonstração não cria mais conflito."""
     srv, cli, _ = mundo
-    srv.conflitos_proximo_lote = 1
     d = cli.enviar_lote(_lotes(1)[0])
-    s = cli.situacao_lote(d["id_lote"])
-    assert s["situacao"] == "aplicado_com_conflito" and s["conflitos"] == 1
+    assert situacao_do_lote(cli.situacao_lote(d["id_lote"])) == "recebido"
+    srv.lotes[d["id_lote"]].update(situacao="aplicado_com_conflito", conflitos=1)   # registro antigo
+    assert situacao_do_lote(cli.situacao_lote(d["id_lote"])) == "aplicado"
+
+
+def test_p4_demonstracao_sem_controle_de_conflito(mundo):
+    srv, cli, _ = mundo
+    assert not hasattr(srv, "conflitos_proximo_lote") and not hasattr(srv, "resolver_conflitos")
+    d = cli.enviar_lote(_lotes(1)[0])
+    assert "conflitos" not in cli.situacao_lote(d["id_lote"])
+    srv.aplicar_todos()
+    assert cli.situacao_lote(d["id_lote"])["situacao"] == "aplicado"
 
 
 # ---- P3a: projeto novo (E6) e a ordem de conferência do servidor -----------------

@@ -33,3 +33,13 @@ def test_nenhum_texto_com_plural_entre_parenteses():
     valores = [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)]
     assert valores
     assert [v for v in valores if re.search(r"\((s|es|ões|ns)\)", v)] == []
+
+
+def test_p4_nenhum_texto_da_interface_fala_de_conflito():
+    """P4 D1: vale a última mudança; a palavra não aparece em nenhum texto do painel."""
+    valores = [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)]
+    valores += [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, (list, tuple))
+                for item in v for v in (item if isinstance(item, (list, tuple)) else (item,))
+                if isinstance(v, str)]
+    assert valores
+    assert [v for v in valores if "conflit" in v.lower()] == []

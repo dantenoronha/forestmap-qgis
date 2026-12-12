@@ -184,7 +184,6 @@ class ServidorFalso(object):
         self._ordem = 0
         self._falhar = 0
         self._cair_depois = 0
-        self.conflitos_proximo_lote = 0
         self.historico = []           # (método, caminho, código) — para os testes
         self.computadores = []
 
@@ -434,7 +433,7 @@ class ServidorFalso(object):
     # ---- lotes ----------------------------------------------------------------------
     def _situacao(self, lote):
         return {"id_lote": lote["id_lote"], "situacao": lote["situacao"], "ordem": lote["ordem"],
-                "conflitos": lote["conflitos"], "motivo": lote.get("motivo"),
+                "motivo": lote.get("motivo"),
                 "aplicado_em": lote.get("aplicado_em")}
 
     def _grande_demais(self):
@@ -464,23 +463,10 @@ class ServidorFalso(object):
                 or sum(lt.get("bytes", 0) for lt in fila) + len(bruto) > self.max_fila_bytes):
             return _erro(413, erro="fila_cheia", max_bytes=self.max_fila_bytes, max_lotes=self.max_fila_lotes)
         self._ordem += 1
-        lote = {"id_lote": id_lote, "situacao": "recebido", "ordem": self._ordem, "conflitos": 0,
+        lote = {"id_lote": id_lote, "situacao": "recebido", "ordem": self._ordem,
                 "motivo": None, "aplicado_em": None, "corpo": corpo, "bytes": len(bruto)}
-        if self.conflitos_proximo_lote:
-            lote["situacao"] = "aplicado_com_conflito"
-            lote["conflitos"] = self.conflitos_proximo_lote
-            lote["aplicado_em"] = _iso(self.relogio())
-            self.conflitos_proximo_lote = 0
         self.lotes[id_lote] = lote
         return _ok(self._situacao(lote), 202)
-
-    def resolver_conflitos(self, id_lote=None):
-        """A pessoa resolveu no app os conflitos (de um lote ou de todos): o lote fica
-        "aplicado" com 0 conflitos e o aviso some no plugin (P1c O-2)."""
-        for lote in self.lotes.values():
-            if lote["situacao"] == "aplicado_com_conflito" and id_lote in (None, lote["id_lote"]):
-                lote["situacao"] = "aplicado"
-                lote["conflitos"] = 0
 
     def aplicar_todos(self):
         """O que o celular faria ao sincronizar (só marca a situação)."""
