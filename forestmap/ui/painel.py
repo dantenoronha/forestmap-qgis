@@ -10,15 +10,16 @@ import datetime
 import os
 import platform
 import sqlite3
+import sys
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
 from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout, QInputDialog,
                                  QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
-                                 QTabWidget, QVBoxLayout, QWidget)
+                                 QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from ..nucleo import exemplo, gpkg, painel_estado, pkce, textos
+from ..nucleo import cofre_sistema, exemplo, gpkg, painel_estado, pkce, textos
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
                               LimiteExcedido,
                               SemAcesso, SemConexao, enviar_mudancas)
@@ -34,6 +35,7 @@ from . import estilo
 
 PASTA_PLUGIN = os.path.dirname(os.path.dirname(__file__))
 URL_SITE_PERMITIDA = "https://forestmapgeo.com.br/"
+CHAVE_VAZIO_FECHADO = "forestmap/aviso_lista_vazia_fechado"
 
 
 def _agora_iso():
@@ -111,13 +113,27 @@ class PainelForestMap(QDockWidget):
             exemplo.preparar(self.servidor_demo, self._pasta_demo_servidor)
             transporte, cofre, raiz = self.servidor_demo, CofreMemoria(), os.path.join(pasta, "perfil")
         else:
-            from ..qgis_ponte.cofre_qgis import CofreQgis
             from ..qgis_ponte.rede_qgis import BASE_PADRAO, TransporteQgis
             self.servidor_demo = None
             base = QSettings().value("forestmap/base_url", BASE_PADRAO) or BASE_PADRAO
-            transporte, cofre, raiz = TransporteQgis(base), CofreQgis(), os.path.join(perfil, "forestmap")
+            from ..qgis_ponte.processo_qgis import rodar
+            cofre = cofre_sistema.cofre_do_sistema(rodar)
+            self._migrar_chave_antiga(cofre)
+            transporte, raiz = TransporteQgis(base), os.path.join(perfil, "forestmap")
+        self.cofre = cofre
         self.cliente = Cliente(transporte, cofre, VERSAO, texto_versao_qgis())
         self.copia = CopiaBase(raiz)
+
+    def _migrar_chave_antiga(self, cofre):
+        """0.1.7 -> 0.1.8: a chave do cofre do QGIS vem para o do sistema SÓ se
+        aquele já estiver aberto; nunca pede a senha mestra."""
+        try:
+            from ..qgis_ponte.chave_antiga_qgis import esquecer_chave_antiga, ler_chave_antiga
+            r = cofre_sistema.migrar_chave_antiga(cofre, ler_chave_antiga, esquecer_chave_antiga)
+        except Exception as erro:   # nunca impede o painel de abrir
+            QgsMessageLog.logMessage("chave antiga: %s" % type(erro).__name__, "ForestMap", Qgis.Info)
+            return
+        self._conectar_de_novo = r == "conectar_de_novo"
 
     def alternar_demonstracao(self):
         self._cancelar_retorno()
@@ -192,7 +208,7 @@ class PainelForestMap(QDockWidget):
         c.addWidget(texto)
         c.addWidget(_botao(textos.A_BOTAO, "fmPrimario", self.conectar))
         c.addWidget(_botao(textos.A_LINK_CODIGO, "fmLink", self.usar_codigo), 0, centro)
-        self.nota_cofre = _rotulo(textos.A_COFRE, "fmSuave")
+        self.nota_cofre = _rotulo("", "fmSuave")
         c.addWidget(self.nota_cofre)
         c.addStretch(1)
         c.addWidget(_rotulo(textos.A_RODAPE, "fmRodape"))
@@ -277,6 +293,21 @@ class PainelForestMap(QDockWidget):
         self.busca.setPalette(paleta)
         self.busca.textChanged.connect(self._desenhar_cartoes)
         c.addWidget(self.busca)
+        # 0.1.8: lista vazia = um aviso com X; fechado, só volta se a lista mudar.
+        self.aviso_vazio = QFrame()
+        self.aviso_vazio.setObjectName("fmFaixa")
+        linha = QHBoxLayout(self.aviso_vazio)
+        linha.setContentsMargins(8, 6, 4, 6)
+        linha.addWidget(_rotulo(textos.LISTA_VAZIA), 1)
+        fechar = QToolButton()
+        fechar.setText("\u00d7")
+        fechar.setToolTip(textos.FECHAR)
+        fechar.setAccessibleName(textos.FECHAR)
+        fechar.setAutoRaise(True)
+        fechar.clicked.connect(self._fechar_aviso_vazio)
+        linha.addWidget(fechar, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        self.aviso_vazio.setVisible(False)
+        c.addWidget(self.aviso_vazio)
         rolagem = QScrollArea()
         rolagem.setObjectName("fmRolagem")
         rolagem.setWidgetResizable(True)
@@ -367,7 +398,17 @@ class PainelForestMap(QDockWidget):
         paginas = {painel_estado.TELA_A: self.pg_a, "aguardando": self.pg_aguardando,
                    painel_estado.TELA_C: self.pg_c, painel_estado.TELA_PRINCIPAL: self.pg_principal}
         self.pilha.setCurrentWidget(paginas[nome])
+        self.nota_cofre.setText(self._texto_do_cofre())
         self.nota_cofre.setVisible(not self.demo)
+
+    def _texto_do_cofre(self):
+        if getattr(self, "_conectar_de_novo", False):
+            return textos.A_CONECTAR_DE_NOVO
+        tipo = cofre_sistema.escolher_cofre(
+            sys.platform, isinstance(self.cofre, cofre_sistema.CofreLinux))
+        if not getattr(self.cofre, "persistente", False):
+            tipo = None
+        return textos.nota_do_cofre(tipo)
 
     def atualizar_tela(self):
         if not self.cliente.conectado():
@@ -408,6 +449,7 @@ class PainelForestMap(QDockWidget):
     # ======================================================================
     def conectar(self):
         self._mostrar_aviso("")
+        self._conectar_de_novo = False
         self._verificador = pkce.gerar_verificador()
         state = pkce.gerar_state()
         desafio = pkce.desafio_s256(self._verificador)
@@ -514,7 +556,19 @@ class PainelForestMap(QDockWidget):
         self._desenhar_cartoes()
         self._preencher_destinos()
 
+    def _fechar_aviso_vazio(self):
+        QSettings().setValue(CHAVE_VAZIO_FECHADO, painel_estado.assinatura_da_lista(self.projetos))
+        self.aviso_vazio.setVisible(False)
+
+    def _atualizar_aviso_vazio(self):
+        fechado = QSettings().value(CHAVE_VAZIO_FECHADO, None)
+        mostrar, fechado = painel_estado.aviso_de_vazio(self.projetos, fechado)
+        if fechado is None:
+            QSettings().remove(CHAVE_VAZIO_FECHADO)
+        self.aviso_vazio.setVisible(mostrar)
+
     def _desenhar_cartoes(self):
+        self._atualizar_aviso_vazio()
         _limpar_layout(self.lista_cartoes)
         abertos = ponte.projetos_abertos()
         hoje = datetime.date.today()

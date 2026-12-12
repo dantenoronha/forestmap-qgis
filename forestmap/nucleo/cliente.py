@@ -6,7 +6,7 @@ O cliente fala com um "transporte" de interface mínima: enviar(Pedido) ->
 Resposta, ou ErroRede. Há dois: o do QGIS (qgis_ponte/rede_qgis.py, usa a
 rede do QGIS) e o servidor falso (servidor_falso.py, memória: testes e modo
 demonstração). As chaves ficam num "cofre" (ler/gravar/apagar): no QGIS é o
-QgsAuthManager; nos testes, memória.
+cofre do próprio sistema (nucleo/cofre_sistema.py, 0.1.8); nos testes, memória.
 """
 import json
 import time

@@ -104,6 +104,21 @@ def ordenar_projetos(projetos):
     return comuns + [p for p in projetos if p.get("sem_projeto")]
 
 
+def assinatura_da_lista(projetos):
+    """O que identifica a lista de projetos (para o aviso de lista vazia)."""
+    return "|".join(sorted(str(p.get("id") or "") for p in projetos))
+
+
+def aviso_de_vazio(projetos, fechado_em):
+    """0.1.8: mostra o aviso da lista vazia? E a marca de fechado que vale.
+    [fechado_em] = assinatura da lista quando a pessoa fechou (None = nunca).
+    Fechou, não volta até a lista MUDAR. PURA. -> (mostrar, fechado_em)"""
+    atual = assinatura_da_lista(projetos)
+    if fechado_em is not None and fechado_em != atual:
+        fechado_em = None            # a lista mudou: o aviso pode voltar
+    return (not projetos and fechado_em is None), fechado_em
+
+
 def mudou(projeto, manifesto):
     """Aberto antes e o .gpkg no servidor é outro."""
     if not manifesto:

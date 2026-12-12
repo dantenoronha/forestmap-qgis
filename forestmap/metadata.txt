@@ -4,7 +4,7 @@ qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 description=Open your ForestMap field projects in QGIS and send changes back to the phone.
 about=Connects QGIS to a ForestMap account (forestmapgeo.com.br). Open the projects synchronized by the ForestMap mobile app (points, lines, areas, GPS tracks, inventory plots and trees) with the app's symbology, and send back only the changes (create, edit, delete) made in editable layers. GPS tracks and forest inventory layers are read-only. REQUIRES a ForestMap account with an active subscription; the plugin talks to the ForestMap service at forestmapgeo.com.br. No password is typed in QGIS: the connection is authorized in the web browser and the access keys are kept in the QGIS authentication database.
-version=0.1.7
+version=0.1.8
 author=Dante Noronha de Mello Franco
 email=dcflorestalltda@gmail.com
 homepage=https://forestmapgeo.com.br
@@ -16,7 +16,8 @@ icon=icon.png
 experimental=True
 deprecated=False
 supportsQt6=True
-changelog=0.1.7 - no more "conflict" in the panel: since app 1.192.1 the latest change wins and the version that loses goes to the app's Recycle Bin; an old batch still reported as "applied with conflict" is shown as applied; demo mode without the conflict controls
+changelog=0.1.8 - no master password: the access key is kept in the operating system's own vault (Windows Credential Manager, macOS Keychain, Linux Secret Service); without one, it lasts until QGIS closes; a key from 0.1.7 is moved only if the QGIS vault is already open; empty project list shows a closable message
+    0.1.7 - no more "conflict" in the panel: since app 1.192.1 the latest change wins and the version that loses goes to the app's Recycle Bin; an old batch still reported as "applied with conflict" is shown as applied; demo mode without the conflict controls
     0.1.6 - security: styles embedded in the GeoPackage are checked before the layer opens; clear message when there are changes still waiting for the phone
     0.1.5 - links to the source code repository and to the issue tracker
     0.1.4 - ready for the real ForestMap service (contract confirmed): a new project created from QGIS carries one id proposed by the plugin, the same in every part and on resend after a network drop; "Nothing to send" button when nothing changed; demo mode follows the real service rules

@@ -17,9 +17,27 @@ A_BOTAO = "Conectar pelo site do ForestMap"
 A_LINK_CODIGO = "Não abriu o navegador? Usar código"
 A_RODAPE = ("Nenhuma senha é digitada no QGIS. Você pode desconectar este "
             "computador quando quiser.")
-A_COFRE = ("Na primeira vez o QGIS pede para criar uma senha mestra. Ela protege "
-           "o cofre de senhas do próprio QGIS, onde a chave de acesso fica guardada "
-           "neste computador. O ForestMap nunca vê essa senha.")
+# 0.1.8: a chave fica no cofre do próprio sistema; nenhuma senha para criar.
+A_COFRE = "A chave de acesso fica guardada no cofre do próprio computador ({cofre}). Não há senha para criar."
+COFRE_DO_SISTEMA = {
+    "windows": "Gerenciador de Credenciais do Windows",
+    "macos": "app Chaves do macOS",
+    "linux": "chaveiro do sistema",
+}
+A_SEM_COFRE = ("Este computador não tem cofre de senhas disponível. A conexão vale até fechar o QGIS; "
+               "na próxima vez, clique em Conectar de novo.")
+A_CONECTAR_DE_NOVO = "O jeito de guardar a conexão mudou. Clique em Conectar uma vez para continuar."
+LISTA_VAZIA = ("Nenhum projeto ainda. Abra o ForestMap no celular com internet; os projetos aparecem "
+               "aqui em alguns minutos.")
+FECHAR = "Fechar"
+
+
+def nota_do_cofre(tipo):
+    """A frase da tela A para o cofre deste computador (None = sem cofre)."""
+    if tipo in COFRE_DO_SISTEMA:
+        return A_COFRE.format(cofre=COFRE_DO_SISTEMA[tipo])
+    return A_SEM_COFRE
+
 
 AGUARDANDO_TITULO = "Continue no navegador"
 AGUARDANDO_TEXTO = ("Entre na sua conta no site e toque em \"Liberar\". "

@@ -359,8 +359,10 @@ Exemplos reais: `tests/lotes_de_ouro/` (gerados pelo montador do plugin).
 - O uid vem SÓ da chave assinada, nunca de parâmetro (S3).
 - A chave de acesso é assinada pelo servidor (vale 1 h); a renovação fica no
   servidor só como hash; "Desconectar" (no plugin ou no site) corta na hora.
-- O plugin não guarda segredo nenhum no código. As chaves ficam só no cofre
-  do QGIS (QgsAuthManager), nunca em QSettings, arquivo ou log.
+- O plugin não guarda segredo nenhum no código. Desde a 0.1.8 as chaves ficam no cofre
+  do próprio sistema (Gerenciador de Credenciais, Chaves do macOS, Secret Service),
+  sem senha mestra; sem cofre, só na memória do QGIS aberto; nunca em QSettings,
+  arquivo ou log.
 - Os logs do plugin mascaram chave, código e e-mail.
 
 ## 9. Rotas do mesmo servidor que o plugin NÃO usa (para a P2 e a P3b)
