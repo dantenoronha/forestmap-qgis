@@ -24,6 +24,19 @@ def test_decidir_tela():
     assert pe.decidir_tela({"estado": "teste"}).nome == pe.TELA_C          # desconhecido = fechado
 
 
+def test_conta_do_campo_ve_o_texto_do_profissional():
+    """0.1.9 (app 1.195.0): o plugin é só do Profissional."""
+    t = pe.decidir_tela({"estado": "so_profissional"})
+    assert t.nome == pe.TELA_C and t.so_profissional and not t.envio_ligado
+    titulo, t1, t2, botao, url = pe.textos_da_tela_c(t)
+    assert t1 == ("O plugin do ForestMap faz parte do plano Profissional. Assine o "
+                  "Profissional para conectar este computador.")
+    assert (botao, url, t2) == ("Ver planos", "https://forestmapgeo.com.br/conta", "")
+    # a conta fechada continua com a tela C de sempre
+    assert pe.textos_da_tela_c(pe.decidir_tela({"estado": "fechado"}))[3] == "Como assinar"
+    assert "Campo" not in pe.textos_da_tela_c(pe.decidir_tela({"estado": "fechado"}))[1]
+
+
 def test_datas():
     assert pe.formatar_data("2026-11-30") == "30/11/2026"
     assert pe.formatar_data(None) == "—"

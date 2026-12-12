@@ -23,11 +23,23 @@ _DATA = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?")
 
 
 class Tela(object):
-    def __init__(self, nome, faixa=None, envio_ligado=False, assinante=False):
+    def __init__(self, nome, faixa=None, envio_ligado=False, assinante=False,
+                 so_profissional=False):
         self.nome = nome
         self.faixa = faixa
         self.envio_ligado = envio_ligado
         self.assinante = assinante
+        # 0.1.9: conta do Campo — a tela C com o texto do plano Profissional.
+        self.so_profissional = so_profissional
+
+
+def textos_da_tela_c(tela):
+    """(título, texto 1, texto 2, botão, endereço) da tela C. PURA."""
+    if tela is not None and tela.so_profissional:
+        return (textos.SO_PRO_TITULO, textos.SO_PRO_TEXTO, "",
+                textos.SO_PRO_BOTAO, textos.SO_PRO_URL)
+    return (textos.C_TITULO, textos.C_TEXTO1, textos.C_TEXTO2,
+            textos.C_BOTAO_ASSINAR, textos.C_URL_ASSINAR)
 
 
 def decidir_tela(conta):
@@ -41,7 +53,9 @@ def decidir_tela(conta):
         faixa = textos.E_FAIXA.format(fim=formatar_data(conta.get("assinatura_fim")),
                                       limite=formatar_data(conta.get("baixar_ate")))
         return Tela(TELA_PRINCIPAL, faixa=faixa, envio_ligado=False)
-    return Tela(TELA_C)       # fechado, teste de 30 dias, ou estado desconhecido
+    if estado == "so_profissional":
+        return Tela(TELA_C, so_profissional=True)
+    return Tela(TELA_C)       # fechado, teste vencido, ou estado desconhecido
 
 
 def _partes(iso):

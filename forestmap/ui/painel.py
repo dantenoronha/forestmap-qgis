@@ -245,11 +245,14 @@ class PainelForestMap(QDockWidget):
         pilula.hide()
         c.addLayout(cab)
         c.addSpacing(12)
-        c.addWidget(_rotulo(textos.C_TITULO, "fmTitulo"))
-        c.addWidget(_rotulo(textos.C_TEXTO1))
-        c.addWidget(_rotulo(textos.C_TEXTO2))
-        c.addWidget(_botao(textos.C_BOTAO_ASSINAR, "fmPrimario",
-                           lambda: QDesktopServices.openUrl(QUrl(textos.C_URL_ASSINAR))))
+        self.c_titulo = _rotulo(textos.C_TITULO, "fmTitulo")
+        self.c_texto1 = _rotulo(textos.C_TEXTO1)
+        self.c_texto2 = _rotulo(textos.C_TEXTO2)
+        self.c_url = textos.C_URL_ASSINAR
+        self.c_botao = _botao(textos.C_BOTAO_ASSINAR, "fmPrimario",
+                              lambda: QDesktopServices.openUrl(QUrl(self.c_url)))
+        for w in (self.c_titulo, self.c_texto1, self.c_texto2, self.c_botao):
+            c.addWidget(w)
         c.addWidget(_botao(textos.C_BOTAO_ATUALIZAR, acao=self.atualizar_tela))
         c.addStretch(1)
         self.c_rodape = _rotulo("", "fmRodape")
@@ -428,6 +431,12 @@ class PainelForestMap(QDockWidget):
         nome = self.conta.get("nome") or ""
         email = self.conta.get("email") or ""
         if self.tela.nome == painel_estado.TELA_C:
+            titulo, t1, t2, botao, self.c_url = painel_estado.textos_da_tela_c(self.tela)
+            self.c_titulo.setText(titulo)
+            self.c_texto1.setText(t1)
+            self.c_texto2.setText(t2)
+            self.c_texto2.setVisible(bool(t2))
+            self.c_botao.setText(botao)
             self.c_nome.setText(nome)
             self.c_email.setText(email)
             self.c_rodape.setText(textos.CONECTADO_COMO.format(email=email))

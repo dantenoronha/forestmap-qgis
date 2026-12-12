@@ -52,13 +52,20 @@ CODIGO_INVALIDO = "O código tem 8 letras e números. Confira e tente de novo."
 
 # ---- Estado C: sem assinatura ----------------------------------------------
 C_TITULO = "Disponível para assinantes"
-C_TEXTO1 = ("Abrir os seus projetos no QGIS faz parte dos planos Campo e "
-            "Profissional do ForestMap.")
+# 0.1.9 (app 1.195.0, decisão do dono 12/12): o plugin é SÓ do Profissional.
+C_TEXTO1 = "Abrir os seus projetos no QGIS faz parte do plano Profissional do ForestMap."
 C_TEXTO2 = ("Assine no app (Configurações › Conta e privacidade › Assinatura) e "
             "volte aqui: é só tocar em Atualizar.")
 C_BOTAO_ASSINAR = "Como assinar"
 C_BOTAO_ATUALIZAR = "Atualizar"
 C_URL_ASSINAR = "https://forestmapgeo.com.br/"
+
+# ---- 0.1.9: conta do Campo (estado "so_profissional") ------------------------
+SO_PRO_TITULO = "Plano Profissional"
+SO_PRO_TEXTO = ("O plugin do ForestMap faz parte do plano Profissional. Assine o "
+                "Profissional para conectar este computador.")
+SO_PRO_BOTAO = "Ver planos"
+SO_PRO_URL = "https://forestmapgeo.com.br/conta"
 
 # ---- Estado E: assinatura terminou -----------------------------------------
 E_FAIXA = ("Sua assinatura terminou em {fim}. Seus dados ficam disponíveis para "
