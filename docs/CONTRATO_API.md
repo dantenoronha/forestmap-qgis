@@ -244,11 +244,11 @@ Corpo: um LOTE (seção 5). Ordem de conferência: 426 → 401 → 403 (conta n�
 `situacao` ∈ `recebido | aplicado | aplicado_com_conflito | recusado`.
 `motivo` só em `recusado` (texto para a pessoa). Lote recusado fica guardado
 no servidor e aparece no painel (F25). Lote de outra conta = 404 `{ "erro": "lote" }`.
-`conflitos` = conflitos AINDA ABERTOS no app (P1c, decisão O-2): quando a
-pessoa resolve no app, o mesmo lote passa a `situacao: "aplicado"` com
-`conflitos: 0`. O plugin volta a perguntar pelos lotes `recebido` e
-`aplicado_com_conflito` e mostra "N conflitos para resolver no app"
-somando todos os lotes da camada, até zerar.
+**P4 (plugin 0.1.7, decisão D1):** desde o app 1.192.1 vale a última mudança
+(a versão que perde vai para a Lixeira do app) e o app só marca `aplicado`.
+`aplicado_com_conflito` e `conflitos` continuam no Worker só por registros
+antigos: o plugin lê `aplicado_com_conflito` como `aplicado`, ignora
+`conflitos` e só volta a perguntar pelos lotes `recebido`.
 
 ## 5. Formato do LOTE (`versao_formato = 1`)
 
@@ -317,8 +317,8 @@ somando todos os lotes da camada, até zerar.
   feições levam `fm_id` NOVO (o da original não viaja, nem como atributo).
 - Camadas protegidas (trilhas gravadas, parcelas, árvores) NUNCA entram num
   lote; se entrarem (plugin com defeito), o app ignora e registra (F13).
-- Conflito (a revisão no app passou de `fm_rev_base`): o app guarda AS DUAS
-  versões (P1); o lote fica `aplicado_com_conflito`.
+- Revisão no app passou de `fm_rev_base`: vale a última mudança (app 1.192.1+);
+  a versão que perde vai para a Lixeira do app e o lote fica `aplicado`.
 - Ordem: dada pelo servidor (`ordem`), nunca pelo relógio (princípio D).
 - Tudo ou nada: o app aplica o lote inteiro ou nada (F18). As partes de um
   envio dividido são lotes independentes (cada uma tudo-ou-nada).

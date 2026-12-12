@@ -56,8 +56,8 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 17. **Modo demonstração** (`FORESTMAP_DEMO=1` ou 5 cliques no ícone do
     "Sobre"): servidor falso + 4 projetos fictícios gravados pelo próprio
     plugin em `<perfil>/forestmap_demo` (separado da pasta real). Tem
-    controles para trocar o estado da conta, forçar 1 conflito e simular o
-    celular sincronizando ("mudou").
+    controles para trocar o estado da conta e simular o celular sincronizando
+    ("mudou"). (P4: saiu o controle de conflito.)
 18. **Linha máxima do flake8 = 120** (o repositório do QGIS não exige 79).
 19. **Python puro no núcleo** testado com pytest; a ponte QGIS e a interface
     NÃO rodaram nesta fase (regra P-4: não abrir o QGIS). Ficam para o
@@ -78,7 +78,7 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     começa DESMARCADA em "Enviar ao celular" (só vai se a pessoa marcar).
     Camada da própria pessoa e camada voltando ao próprio projeto seguem
     marcadas quando têm mudanças. Regra em `painel_estado.marcacao_inicial`.
-24. **(P1c O-2, dono) Conflito:** "1 conflito para resolver no app" / "N
+24. **(SUBSTITUÍDA pela 38, P4)** ~~(P1c O-2, dono) Conflito:~~ "1 conflito para resolver no app" / "N
     conflitos para resolver no app", somando todos os lotes da camada; fica
     depois de Atualizar e some quando o servidor responde o lote como
     `aplicado` com `conflitos: 0` (contrato 4.2). O plugin volta a consultar
@@ -158,3 +158,14 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     esperando o celular aplicar (413 `fila_cheia`). O plugin não divide (não
     adianta) e diz: "Há envios esperando o celular aplicar; abra o app no
     celular e tente de novo." O reenvio de um lote já aceito continua sucesso.
+38. **(P4 D1, dono) Sem "conflito".** Desde o app 1.192.1 (P2b) vale a
+    ÚLTIMA mudança e a versão que perde vai para a Lixeira do app. O plugin
+    não tem mais estado, texto, estilo nem controle de demonstração de
+    conflito. Lote que o servidor ainda devolva como `aplicado_com_conflito`
+    (registro antigo) = `aplicado` (`lote.situacao_do_lote`, também ao ler o
+    registro guardado); o campo `conflitos` da resposta é ignorado. O plugin
+    só volta a consultar lotes `recebido`. Painel depois do envio: os textos
+    que já existiam ("✓ Enviado · na sua conta · <hora>"); um texto próprio
+    para "aplicado no app" ou "recusado" por lote só com a equipe-copy.
+    O Worker ainda guarda/aceita `aplicado_com_conflito` e `conflitos`
+    (limpeza futura; P4 D2 não mexeu nele).
