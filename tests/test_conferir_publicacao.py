@@ -52,7 +52,9 @@ def test_cada_problema_e_apontado(tmp_path):
     assert _falhas(_zip(tmp_path, "a.zip", repositorio="A_DEFINIR")) == ["metadata: campos obrigatórios"]
     assert "uma pasta só no topo" in _falhas(_zip(tmp_path, "b.zip", extra={"solto.py": b"y = 2\n"}))
     assert _falhas(_zip(tmp_path, "c.zip", extra={"plug/__pycache__/x.cpython-312.pyc": b"abc"})) == [
-        "sem __pycache__/.pyc/.git"]
+        "sem __pycache__/.pyc/.git/__MACOSX"]
+    macosx = _falhas(_zip(tmp_path, "c2.zip", extra={"__MACOSX/plug/._x.py": b"abc"}))
+    assert "sem __pycache__/.pyc/.git/__MACOSX" in macosx and "uma pasta só no topo" in macosx
     assert _falhas(_zip(tmp_path, "d.zip", extra={"plug/lib.dll": b"MZ\x90\x00\xff\xfe"})) == [
         "sem binário além do ícone"]
     assert _falhas(_zip(tmp_path, "e.zip", sem=("plug/LICENSE",))) == [

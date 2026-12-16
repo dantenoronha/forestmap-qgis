@@ -95,7 +95,7 @@ def test_versao_igual_ao_metadata():
     assert linhas["qgisMaximumVersion"].strip() == "4.99"
     assert linhas["category"].strip() == "Web"
     assert linhas["icon"].strip() == "icon.png"
-    assert "subscription" in linhas["about"]
+    assert "Professional plan" in linhas["about"]   # 0.1.10: sem "subscription"
     assert "forestmapgeo.com.br" in linhas["about"]
 
 

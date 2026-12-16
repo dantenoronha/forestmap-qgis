@@ -169,3 +169,16 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     para "aplicado no app" ou "recusado" por lote só com a equipe-copy.
     O Worker ainda guarda/aceita `aplicado_com_conflito` e `conflitos`
     (limpeza futura; P4 D2 não mexeu nele).
+39. **(0.1.10 F1) "Sem acesso" (403) nunca vira pedido sem fim.** Antes, um 403
+    fazia o painel pedir /conta e /projetos de novo; um 403 repetido voltava ao
+    mesmo ponto sem fim e podia travar o QGIS. Agora (`painel_estado.tela_para_erro`
+    e `ControleSemAcesso`): 403 em /conta -> tela C direto; 403 em outro pedido ->
+    recarrega a conta UMA vez e, se repetir, tela C sem novo pedido. A licença para
+    recarregar de novo só volta depois que um pedido fora da conta der certo.
+    Servidor que responde 403 a tudo: no máximo 2 pedidos (`tests/test_sem_acesso.py`).
+40. **(0.1.10, dono 16/12/2026) Publicar no repositório oficial, `experimental=False`.**
+    Aparece na busca para todos. O plugin é só do Profissional (o teste grátis do
+    Profissional libera); textos públicos (about, READMEs, Sobre) dizem isso e que a
+    chave fica no cofre do próprio sistema, sem senha mestra. `homepage` = o
+    repositório público do código (o site ainda não tem página do plugin). O Cowork
+    sobe o zip pelo navegador; o Code não sobe nada no repositório oficial.

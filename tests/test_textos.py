@@ -43,3 +43,66 @@ def test_p4_nenhum_texto_da_interface_fala_de_conflito():
                 if isinstance(v, str)]
     assert valores
     assert [v for v in valores if "conflit" in v.lower()] == []
+
+
+# ---- 0.1.10 (F6): textos públicos certos -----------------------------------------
+def _ler_raiz(*partes):
+    import io
+    import os
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with io.open(os.path.join(raiz, *partes), encoding="utf-8") as f:
+        return f.read()
+
+
+def _metadata():
+    campos = {}
+    for linha in _ler_raiz("forestmap", "metadata.txt").splitlines():
+        if "=" in linha and not linha.startswith((" ", "\t")):
+            k, v = linha.split("=", 1)
+            campos[k.strip()] = v.strip()
+    return campos
+
+
+def test_sobre_fala_do_cofre_do_profissional_e_do_que_abre():
+    s = textos.SOBRE_TEXTO
+    assert "assinatura ativa" not in s
+    assert "plano Profissional" in s and "teste grátis do Profissional" in s
+    assert "cofre do próprio sistema" in s and "Nenhuma senha é digitada no QGIS" in s
+    assert "pontos, linhas, áreas, trilhas, parcelas e árvores do inventário" in s
+    assert "só para leitura" in s and "só fala com forestmapgeo.com.br" in s and "depois que você conecta" in s
+    assert "{versao}" in s
+
+
+def test_link_de_assinar_igual_ao_ver_planos():
+    assert textos.C_URL_ASSINAR == textos.SO_PRO_URL == "https://forestmapgeo.com.br/conta"
+
+
+def test_metadata_publico():
+    m = _metadata()
+    about = m["about"]
+    assert "active subscription" not in about
+    assert "Professional plan" in about and "free trial" in about
+    assert "operating system's own vault" in about and "not in the QGIS authentication database" in about
+    assert "read-only" in about and "only after you connect" in about
+    assert m["experimental"] == "False"
+    assert m["homepage"] == "https://github.com/dantenoronha/forestmap-qgis"
+    assert m["changelog"].startswith("0.1.10 - fix: QGIS no longer keeps retrying")
+    for proibido in ("GeoTIFF", "satellite", "map image"):      # mapas só na 0.1.11
+        assert proibido not in about
+
+
+def test_readmes_sem_assinatura_ativa():
+    pt = _ler_raiz("README.md")
+    en = _ler_raiz("README_en.md")
+    assert "assinatura ativa" not in pt and "active subscription" not in en
+    assert "cofre do próprio sistema" in pt and "operating system's own vault" in en
+    assert "Profissional" in pt and "Professional" in en
+
+
+def test_textos_da_demo_e_do_atualizar_em_textos_py():
+    painel = _ler_raiz("forestmap", "ui", "painel.py")
+    for texto in ("Atualizar mesmo assim?", "Simular celular sincronizando",
+                  "aqui o navegador abriria", "o celular sincronizou"):
+        assert texto not in painel
+    assert textos.ATUALIZAR_MESMO_ASSIM == "Atualizar mesmo assim?"
+    assert textos.DEMO_SIMULAR_CELULAR == "Simular celular sincronizando"

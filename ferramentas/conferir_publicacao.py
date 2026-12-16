@@ -2,7 +2,7 @@
 """R2 — Roda no zip as mesmas checagens do repositório oficial de complementos.
 
 Checagens do pacote (Python puro): pasta única, sem cache, sem binário além do
-ícone, tamanho < 25 MB, LICENSE sem extensão, campos do metadata, versão.
+ícone, tamanho <= 20 MB, LICENSE sem extensão, campos do metadata, versão.
 Ferramentas (se instaladas): bandit (segurança), detect-secrets (segredos),
 flake8 (estilo). Nada é enviado a lugar nenhum.
 
@@ -18,7 +18,7 @@ import sys
 import tempfile
 import zipfile
 
-LIMITE = 25 * 1024 * 1024
+LIMITE = 20 * 1024 * 1024   # regra do repositório oficial conferida em 16/12/2026
 BINARIOS_PERMITIDOS = ("icon.png",)
 OBRIGATORIOS = ("name", "qgisMinimumVersion", "description", "about", "version", "author", "email",
                 "repository")
@@ -33,15 +33,16 @@ def checar_zip(caminho):
     """Checagens do pacote. Devolve [{checagem, ok, detalhe}]."""
     saida = []
     tamanho = os.path.getsize(caminho)
-    saida.append(_ok("tamanho < 25 MB", tamanho < LIMITE, "%d bytes" % tamanho))
+    saida.append(_ok("tamanho <= 20 MB", tamanho <= LIMITE, "%d bytes" % tamanho))
     with zipfile.ZipFile(caminho) as z:
         nomes = [n for n in z.namelist() if not n.endswith("/")]
         topos = sorted(set(n.split("/", 1)[0] for n in z.namelist()))
         unica = len(topos) == 1 and all("/" in n for n in nomes)
         saida.append(_ok("uma pasta só no topo", unica, ", ".join(topos)))
         pasta = topos[0] if unica else ""
-        sujos = [n for n in nomes if "__pycache__" in n or n.endswith(".pyc") or "/.git" in n]
-        saida.append(_ok("sem __pycache__/.pyc/.git", not sujos, ", ".join(sujos[:5])))
+        sujos = [n for n in nomes if "__pycache__" in n or n.endswith(".pyc") or "/.git" in n
+                 or n.startswith(".git") or "__MACOSX" in n]
+        saida.append(_ok("sem __pycache__/.pyc/.git/__MACOSX", not sujos, ", ".join(sujos[:5])))
         binarios = []
         for n in nomes:
             if n.split("/", 1)[-1] in BINARIOS_PERMITIDOS:
