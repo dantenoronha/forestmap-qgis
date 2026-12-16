@@ -93,6 +93,7 @@ class PainelForestMap(QDockWidget):
         self._falhou = set()
         self.conta = None
         self.tela = None
+        self._sem_acesso = painel_estado.ControleSemAcesso()   # 0.1.10 F1
         self.projetos = []
         self._linhas = []
         self._destino_novo = None
@@ -372,15 +373,20 @@ class PainelForestMap(QDockWidget):
         self.aviso.setText(texto or "")
         self.aviso.setVisible(bool(texto))
 
-    def _tratar_erro(self, erro):
-        """Erros do servidor viram tela ou aviso. Nunca mostra chave nem código."""
+    def _tratar_erro(self, erro, rota=None):
+        """Erros do servidor viram tela ou aviso. Nunca mostra chave nem código.
+        `rota` = painel_estado.ROTA_CONTA quando o erro veio do pedido da conta."""
         self._log("erro: %s %s" % (type(erro).__name__, getattr(erro, "dados", "")), "Warning")
         if isinstance(erro, SemConexao):
             self._mostrar_tela(painel_estado.TELA_A)
             self._mostrar_aviso(textos.ERRO_SESSAO)
         elif isinstance(erro, SemAcesso):
+            # 0.1.10 (F1): recarregar a conta no máximo UMA vez; 403 de novo -> tela C, sem outro pedido.
             self._mostrar_aviso("")
-            self.atualizar_tela()
+            if self._sem_acesso.decidir(rota) == painel_estado.ACAO_RECARREGAR_CONTA:
+                self.atualizar_tela()
+            else:
+                self._mostrar_tela_c(painel_estado.tela_do_sem_acesso(erro.estado))
         elif isinstance(erro, AtualizePlugin):
             self._mostrar_aviso(textos.ERRO_ATUALIZAR_PLUGIN)
         elif isinstance(erro, LimiteExcedido):
@@ -413,6 +419,23 @@ class PainelForestMap(QDockWidget):
             tipo = None
         return textos.nota_do_cofre(tipo)
 
+    def _mostrar_tela_c(self, tela):
+        """Tela C com os textos da tela (fechado ou só Profissional). Não faz pedido."""
+        self.tela = tela
+        conta = self.conta or {}
+        nome = conta.get("nome") or ""
+        email = conta.get("email") or ""
+        titulo, t1, t2, botao, self.c_url = painel_estado.textos_da_tela_c(tela)
+        self.c_titulo.setText(titulo)
+        self.c_texto1.setText(t1)
+        self.c_texto2.setText(t2)
+        self.c_texto2.setVisible(bool(t2))
+        self.c_botao.setText(botao)
+        self.c_nome.setText(nome)
+        self.c_email.setText(email)
+        self.c_rodape.setText(textos.CONECTADO_COMO.format(email=email))
+        self._mostrar_tela(painel_estado.TELA_C)
+
     def atualizar_tela(self):
         if not self.cliente.conectado():
             self.conta = None
@@ -421,8 +444,8 @@ class PainelForestMap(QDockWidget):
         try:
             self.conta = self.cliente.conta()
         except (ErroRede, ErroServidor) as erro:
-            self._tratar_erro(erro)
-            if isinstance(erro, SemConexao):
+            self._tratar_erro(erro, painel_estado.ROTA_CONTA)
+            if isinstance(erro, (SemConexao, SemAcesso)):
                 return
             if self.conta is None:
                 return
@@ -431,16 +454,7 @@ class PainelForestMap(QDockWidget):
         nome = self.conta.get("nome") or ""
         email = self.conta.get("email") or ""
         if self.tela.nome == painel_estado.TELA_C:
-            titulo, t1, t2, botao, self.c_url = painel_estado.textos_da_tela_c(self.tela)
-            self.c_titulo.setText(titulo)
-            self.c_texto1.setText(t1)
-            self.c_texto2.setText(t2)
-            self.c_texto2.setVisible(bool(t2))
-            self.c_botao.setText(botao)
-            self.c_nome.setText(nome)
-            self.c_email.setText(email)
-            self.c_rodape.setText(textos.CONECTADO_COMO.format(email=email))
-            self._mostrar_tela(painel_estado.TELA_C)
+            self._mostrar_tela_c(self.tela)
             return
         self.p_nome.setText(nome)
         self.p_email.setText(email)
@@ -562,6 +576,7 @@ class PainelForestMap(QDockWidget):
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             return
+        self._sem_acesso.deu_certo()
         self._desenhar_cartoes()
         self._preencher_destinos()
 

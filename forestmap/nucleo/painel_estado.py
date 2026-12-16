@@ -58,6 +58,42 @@ def decidir_tela(conta):
     return Tela(TELA_C)       # fechado, teste vencido, ou estado desconhecido
 
 
+# ---- 0.1.10 (F1): "sem acesso" (403) nunca vira pedido sem fim ------------------
+ROTA_CONTA = "conta"
+ACAO_TELA_C = "tela_c"
+ACAO_RECARREGAR_CONTA = "recarregar_conta"
+
+
+def tela_para_erro(rota, ja_recarregou):
+    """O que fazer com um 403. PURA.
+    403 em /conta -> tela C direto (pedir a conta de novo daria o mesmo 403).
+    403 em outro pedido -> recarrega a conta UMA vez; se repetir, tela C sem novo pedido."""
+    if rota == ROTA_CONTA or ja_recarregou:
+        return ACAO_TELA_C
+    return ACAO_RECARREGAR_CONTA
+
+
+class ControleSemAcesso(object):
+    """Guarda se o painel já recarregou a conta por causa de um 403.
+    Só volta a permitir recarregar depois que um pedido (fora /conta) der certo."""
+
+    def __init__(self):
+        self.recarregou = False
+
+    def decidir(self, rota):
+        acao = tela_para_erro(rota, self.recarregou)
+        self.recarregou = acao == ACAO_RECARREGAR_CONTA
+        return acao
+
+    def deu_certo(self):
+        self.recarregou = False
+
+
+def tela_do_sem_acesso(estado):
+    """Tela C para um 403, pelo estado que o servidor mandou. PURA."""
+    return Tela(TELA_C, so_profissional=(estado == "so_profissional"))
+
+
 def _partes(iso):
     m = _DATA.match(iso or "")
     if not m:
