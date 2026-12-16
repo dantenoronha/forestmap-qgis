@@ -191,7 +191,7 @@ class PainelForestMap(QDockWidget):
         self.combo_demo.currentIndexChanged.connect(self._demo_mudou_estado)
         linha.addWidget(self.combo_demo, 1)
         lin.addLayout(linha)
-        lin.addWidget(_botao("Simular celular sincronizando", acao=self._demo_simular_celular))
+        lin.addWidget(_botao(textos.DEMO_SIMULAR_CELULAR, acao=self._demo_simular_celular))
         return barra
 
     def _montar_tela_a(self):
@@ -484,9 +484,7 @@ class PainelForestMap(QDockWidget):
                 retorno = self.servidor_demo.aprovar_no_site(inicio["pedido"])
                 caminho = retorno.split("127.0.0.1", 1)[1].split("/", 1)[1]
                 code = pkce.conferir_retorno("GET /%s HTTP/1.1" % caminho, state)
-                QMessageBox.information(self, textos.NOME,
-                                        "Demonstração: aqui o navegador abriria o site do ForestMap para a "
-                                        "pessoa tocar em \"Liberar\".")
+                QMessageBox.information(self, textos.NOME, textos.DEMO_NAVEGADOR)
                 self._recebeu_codigo(code)
                 return
             from ..qgis_ponte.retorno_local import RetornoLocal
@@ -692,7 +690,8 @@ class PainelForestMap(QDockWidget):
             sim = enum(QMessageBox, "StandardButton", "Yes")
             nao = enum(QMessageBox, "StandardButton", "No")
             texto = "\n".join(textos.ATUALIZAR_COM_PENDENCIA.format(camada=n) for n in sorted(set(pendentes)))
-            if QMessageBox.question(self, textos.NOME, texto + "\n\nAtualizar mesmo assim?", sim | nao, nao) != sim:
+            pergunta = texto + "\n\n" + textos.ATUALIZAR_MESMO_ASSIM
+            if QMessageBox.question(self, textos.NOME, pergunta, sim | nao, nao) != sim:
                 return
         self._atualizar_situacao_lotes(registro)
         aplicados = [i for i, d in registro.aceitos.items() if d.get("situacao") == "aplicado"]
@@ -918,6 +917,6 @@ class PainelForestMap(QDockWidget):
         if not self.demo or self.servidor_demo is None:
             return
         exemplo.simular_celular(self.servidor_demo, self._pasta_demo_servidor, agora_iso=_agora_local_iso())
-        self._mensagem("Demonstração: o celular sincronizou (lotes aplicados, 1 ponto novo na Fazenda Exemplo).")
+        self._mensagem(textos.DEMO_CELULAR_SINCRONIZOU)
         if self.cliente.conectado():
             self.atualizar_tela()

@@ -3,22 +3,29 @@
 Plugin do QGIS que liga o computador à conta ForestMap:
 
 - **Meus projetos** — abre no QGIS os projetos que o app ForestMap sincronizou
-  (pontos, linhas, áreas, trilhas, parcelas e árvores), com as cores do app.
+  (pontos, linhas, áreas, trilhas, parcelas e árvores do inventário), com as
+  cores do app.
 - **Enviar ao celular** — manda de volta só as mudanças (criar, alterar,
   apagar) das camadas editáveis. Trilhas gravadas e inventário chegam só para
   leitura e nunca são enviados.
 
-Exige conta ForestMap com assinatura ativa. Conecta a `forestmapgeo.com.br`.
-Nenhuma senha é digitada no QGIS: a conexão é feita pelo site, no navegador.
+O plugin faz parte do plano **Profissional** do ForestMap (também durante o
+teste grátis do Profissional).
+
+Nenhuma senha é digitada no QGIS: a conexão é liberada pelo site, no navegador,
+e a chave de acesso fica no **cofre do próprio sistema** (Gerenciador de
+Credenciais do Windows, Chaves do macOS ou chaveiro do Linux), não no banco de
+autenticação do QGIS. O plugin só fala com `forestmapgeo.com.br`, e só depois
+que a pessoa conecta.
 
 Funciona no QGIS 3.0 ou mais novo, inclusive no QGIS 4.
 
-## Estado
+## Modo demonstração
 
-Experimental. O contrato com o servidor está confirmado (`docs/CONTRATO_API.md`),
-mas o servidor do ForestMap para o QGIS ainda não está no ar. O modo
-demonstração (variável de ambiente `FORESTMAP_DEMO=1`, ou 5 cliques em
-"Sobre") usa um servidor falso e um projeto de exemplo com dados fictícios.
+O modo demonstração (variável de ambiente `FORESTMAP_DEMO=1`, ou 5 cliques no
+ícone do "Sobre") usa um servidor falso e um projeto de exemplo com dados
+fictícios; nada sai do computador. O contrato com o servidor está em
+`docs/CONTRATO_API.md`.
 
 ## Código e problemas
 

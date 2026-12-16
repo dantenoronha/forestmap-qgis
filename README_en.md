@@ -3,14 +3,19 @@
 QGIS plugin that connects to a ForestMap account:
 
 - **My projects** — open in QGIS the projects synchronized by the ForestMap
-  mobile app (points, lines, areas, GPS tracks, inventory plots and trees),
+  mobile app (points, lines, areas, GPS tracks, forest inventory plots and trees),
   with the app's symbology.
 - **Send to phone** — send back only the changes (create, edit, delete) made
   in editable layers. GPS tracks and inventory layers are read-only.
 
-Requires a ForestMap account with an active subscription. Connects to
-`forestmapgeo.com.br`. No password is typed in QGIS; access keys are stored in
-the QGIS authentication database.
+The plugin is part of the ForestMap **Professional** plan (also during the
+Professional free trial).
+
+No password is typed in QGIS: the connection is authorized in the web browser
+and the access key is kept in the **operating system's own vault** (Windows
+Credential Manager, macOS Keychain or the Linux Secret Service), not in the QGIS
+authentication database. The plugin only talks to `forestmapgeo.com.br`, and
+only after you connect.
 
 Works with QGIS 3.0 or newer, including QGIS 4.
 

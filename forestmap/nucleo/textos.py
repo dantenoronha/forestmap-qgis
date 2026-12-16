@@ -58,7 +58,8 @@ C_TEXTO2 = ("Assine no app (Configurações › Conta e privacidade › Assinatu
             "volte aqui: é só tocar em Atualizar.")
 C_BOTAO_ASSINAR = "Como assinar"
 C_BOTAO_ATUALIZAR = "Atualizar"
-C_URL_ASSINAR = "https://forestmapgeo.com.br/"
+# 0.1.10: o mesmo endereço do "Ver planos".
+C_URL_ASSINAR = "https://forestmapgeo.com.br/conta"
 
 # ---- 0.1.9: conta do Campo (estado "so_profissional") ------------------------
 SO_PRO_TITULO = "Plano Profissional"
@@ -106,6 +107,7 @@ SO_LEITURA = "🔒 só leitura"
 
 ATUALIZAR_COM_PENDENCIA = ("A camada \"{camada}\" tem mudanças ainda não enviadas. "
                            "Envie antes de atualizar, ou elas ficam só no QGIS.")
+ATUALIZAR_MESMO_ASSIM = "Atualizar mesmo assim?"
 
 # ---- Enviar ao celular -------------------------------------------------------
 ENVIAR_CAMADAS_ABERTAS = "Camadas abertas no QGIS:"
@@ -170,8 +172,14 @@ AVISO_ID_DESCONHECIDO = "feição {fid} tem um id de fora desta camada: vai como
 # ---- Sobre / demonstração --------------------------------------------------
 SOBRE_TITULO = "Sobre o ForestMap"
 SOBRE_TEXTO = ("ForestMap para o QGIS, versão {versao}.\n\n"
-               "Abre os projetos do app ForestMap no QGIS e manda de volta só as "
-               "mudanças. Exige conta ForestMap com assinatura ativa.\n\n"
+               "Abre no QGIS os projetos do app ForestMap (pontos, linhas, áreas, trilhas, "
+               "parcelas e árvores do inventário) e manda de volta só as mudanças das camadas "
+               "editáveis. Trilhas e inventário chegam só para leitura.\n\n"
+               "Faz parte do plano Profissional do ForestMap, também durante o teste grátis do "
+               "Profissional.\n\n"
+               "Nenhuma senha é digitada no QGIS: a chave de acesso fica no cofre do próprio "
+               "sistema (Windows, macOS ou Linux). O plugin só fala com forestmapgeo.com.br, e "
+               "só depois que você conecta.\n\n"
                "Copyright (C) 2026 Dante Noronha de Mello Franco.\n"
                "Licença GPL versão 2 ou posterior.")
 DEMO_LIGADO = "Modo demonstração LIGADO (servidor falso, dados fictícios)."
@@ -179,6 +187,11 @@ DEMO_DESLIGADO = "Modo demonstração desligado."
 DEMO_ALTERNAR = "O modo demonstração vai ligar/desligar quando esta janela fechar."
 DEMO_FAIXA = "DEMONSTRAÇÃO · dados fictícios · nada sai deste computador"
 DEMO_ESTADO = "Estado da conta (demonstração):"
+DEMO_SIMULAR_CELULAR = "Simular celular sincronizando"
+DEMO_NAVEGADOR = ("Demonstração: aqui o navegador abriria o site do ForestMap para a "
+                  "pessoa tocar em \"Liberar\".")
+DEMO_CELULAR_SINCRONIZOU = ("Demonstração: o celular sincronizou (lotes aplicados, 1 ponto novo "
+                            "na Fazenda Exemplo).")
 
 
 def aviso_estilo_ignorado(nomes):
