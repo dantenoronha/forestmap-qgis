@@ -390,3 +390,63 @@ def test_0_1_15_filtro_vazio_tem_texto_proprio():
     assert pe.estado_da_lista(5, 0, "", "todos") == pe.LISTA_OK
     assert pe.estado_da_lista(0, 0, "", "mudancas") == pe.LISTA_VAZIA
     assert pe.estado_da_lista(5, 2, "", "mapas") == pe.LISTA_OK
+
+
+# ---- 0.1.15 I1: o card que mostra as camadas --------------------------------------------
+def _gpkg_do_exemplo(tmp_path):
+    caminho = str(tmp_path / "fazenda.gpkg")
+    gpkg.gravar_gpkg(caminho, exemplo.camadas_exemplo(7, 3, 1, 2, 1, 4))
+    return caminho
+
+
+def test_0_1_15_linhas_do_card_montadas_do_gpkg_listado(tmp_path):
+    tabelas = gpkg.ordem_desenho(gpkg.listar_camadas(_gpkg_do_exemplo(tmp_path)))
+    assert len(tabelas) >= 4
+    abertas = {tabelas[0]["tabela"]: {"n": 3}, tabelas[-1]["tabela"]: {"n": 2}}
+    linhas = pe.linhas_de_camadas(tabelas, abertas)
+    assert [lin["tabela"] for lin in linhas] == [c["tabela"] for c in tabelas]     # ordem de desenho
+    assert [lin["aberta"] for lin in linhas] == [True] + [False] * (len(tabelas) - 2) + [True]
+    assert linhas[0]["info"] == {"n": 3} and linhas[1]["info"] is None
+    assert all(lin["icone"] in ("ponto", "linha", "area") for lin in linhas)
+    protegidas = [lin["tabela"] for lin in linhas if lin["protegida"]]
+    assert protegidas and set(protegidas) == set(c["tabela"] for c in tabelas if c["protegida"])
+    # a cópia sumiu: as camadas abertas continuam no card
+    assert [lin["tabela"] for lin in pe.linhas_de_camadas([], {"pontos": {"nome": "Pontos"}})] == ["pontos"]
+
+
+def test_0_1_15_tabelas_escolhidas():
+    camadas = [{"tabela": "pontos"}, {"tabela": "linhas"}, {"tabela": "areas"}]
+    assert pe.tabelas_escolhidas(camadas, {"pontos", "linhas", "areas"}) is None       # todas = abre como sempre
+    assert pe.tabelas_escolhidas(camadas, {"areas", "pontos"}) == ["pontos", "areas"]   # ordem da lista
+    assert pe.tabelas_escolhidas(camadas, set()) == []                                 # botão desligado
+    assert pe.tabelas_escolhidas(camadas, {"outra"}) == []
+
+
+def test_0_1_15_atualizar_reabre_as_mesmas_camadas():
+    todas = [{"tabela": "pontos"}, {"tabela": "linhas"}, {"tabela": "areas"}]
+    assert pe.tabelas_para_reabrir(todas, ["pontos", "linhas", "areas"]) is None
+    assert pe.tabelas_para_reabrir(todas, ["areas", "pontos"]) == ["pontos", "areas"]
+    assert pe.tabelas_para_reabrir(todas, []) is None                  # tirou todas do grupo = todas
+    assert pe.tabelas_para_reabrir([], ["pontos"]) is None
+
+
+def test_0_1_15_extensao_somada():
+    caixas = [(0, 0, 10, 10), None, (5, -5, 20, 2), (float("nan"), 0, 1, 1), (3, 3, 1, 1), ("x", 0, 1, 1)]
+    assert pe.somar_extensoes(caixas, margem=0) == (0.0, -5.0, 20.0, 10.0)
+    x0, y0, x1, y1 = pe.somar_extensoes([(0, 0, 10, 20)])
+    assert (x0, y0, x1, y1) == (-0.5, -1.0, 10.5, 21.0)                  # margem de 5%
+    assert pe.somar_extensoes([(4, 4, 4, 4)]) == (4.0, 4.0, 4.0, 4.0)    # um ponto só
+    assert pe.somar_extensoes([]) is None and pe.somar_extensoes([None]) is None
+
+
+def test_0_1_15_camada_nao_aberta_nao_entra_na_comparacao():
+    """Projeto aberto com uma camada que a pessoa não abriu: só as abertas são lidas e
+    comparadas; a que ficou de fora NUNCA vira "apagada"."""
+    tabelas = [{"tabela": "pontos", "tipo_geom": "Point"}, {"tabela": "areas", "tipo_geom": "Polygon"}]
+    linhas = pe.linhas_de_camadas(tabelas, {"pontos": {"n": 2}})
+    assert pe.tabelas_que_comparam(linhas) == ["pontos"]
+    base = base_pontos()
+    estado = EstadoCamada()
+    r = comparar(info_pontos(), base, copia(base), estado)
+    assert not r.tem_mudancas()                     # a aberta sem mudança: nada a enviar
+    assert pe.marcacao_inicial(True, r) == (False, False)

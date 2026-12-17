@@ -127,6 +127,18 @@ CONFIG_RODAPE = "ForestMap para QGIS {versao}"
 CONFIG_AJUDA = "Ajuda"
 CONFIG_AJUDA_URL = "https://github.com/dantenoronha/forestmap-qgis"
 
+# ---- 0.1.15 I1: o card que mostra as camadas --------------------------------------
+VER_CAMADAS = "Ver camadas"
+MOSTRAR_MENOS = "Mostrar menos"
+APROXIMAR_PROJETO = "Aproximar no projeto"
+APROXIMAR_CAMADA = "Aproximar"
+ABRIR_MARCADAS = "Abrir as marcadas no QGIS"
+CAMADA_SO_LEITURA = "só leitura"
+CAMADA_NAO_ABERTA = "não aberta · marque para abrir"
+CARTAO_ABERTO_ATUALIZADO = "✓ Aberto no QGIS · {atualizado}"
+CAMADAS_DO_PROJETO = "Camadas de {projeto}"
+CAMADA_NAO_ABRIU = "A camada {nome} não abriu no QGIS."
+
 # ---- 0.1.15 I3: filtros e ordem ----------------------------------------------------
 FILTRO_ROTULOS = (("todos", "Todos"), ("abertos", "Abertos"), ("mudancas", "Com mudanças"), ("mapas", "Com mapas"))
 FILTRO_COM_NUMERO = "{rotulo} {n}"

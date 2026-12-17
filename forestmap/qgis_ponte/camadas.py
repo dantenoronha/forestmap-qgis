@@ -13,8 +13,8 @@ Só API que existe desde o QGIS 3.0.
 import json
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFillSymbol, QgsGeometry,
-                       QgsLayerTree, QgsLineSymbol, QgsMarkerSymbol, QgsProject, QgsSingleSymbolRenderer, QgsSymbol,
-                       QgsVectorLayer, QgsWkbTypes)
+                       QgsLayerTree, QgsLineSymbol, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsRectangle,
+                       QgsSingleSymbolRenderer, QgsSymbol, QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.PyQt.QtGui import QColor
 
@@ -57,32 +57,139 @@ def aplicar_estilo_padrao(camada):
     camada.setRenderer(QgsSingleSymbolRenderer(simbolo))
 
 
-def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=()):
+def _camada_do_gpkg(caminho_gpkg, c, projeto_id, sem_estilo, estilo_qgis):
+    """Uma tabela do .gpkg como camada do projeto (ainda fora da árvore). None = não abriu.
+    0.1.15 J5: `estilo_qgis` = a simbologia guardada no .gpkg NÃO é carregada (o QGIS usa
+    a dele); a conferência S1 já rodou antes, do mesmo jeito."""
+    uri = "%s|layername=%s" % (caminho_gpkg, c["tabela"])
+    if estilo_qgis:
+        try:
+            camada = QgsVectorLayer(uri, c["nome"], "ogr", QgsVectorLayer.LayerOptions(False, False))
+        except (AttributeError, TypeError):  # pragma: no cover  (API muito antiga)
+            camada = QgsVectorLayer(uri, c["nome"], "ogr", False)
+    else:
+        camada = QgsVectorLayer(uri, c["nome"], "ogr")
+    if not camada.isValid():
+        return None
+    camada.setCustomProperty(PROP_PROJETO, projeto_id)
+    camada.setCustomProperty(PROP_TABELA, c["tabela"])
+    camada.setCustomProperty(PROP_FM_LAYER, c["fm_layer_id"])
+    camada.setCustomProperty(PROP_PROTEGIDA, 1 if c["protegida"] else 0)
+    if c["tabela"] in sem_estilo and not estilo_qgis:
+        aplicar_estilo_padrao(camada)
+    if c["protegida"]:
+        camada.setReadOnly(True)
+        camada.setName("%s %s" % (c["nome"], textos.SO_LEITURA))
+    return camada
+
+
+def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=(), tabelas=None, estilo_qgis=False):
     """`sem_estilo`: tabelas sem simbologia na cópia de trabalho (S1: a que não era
-    segura foi apagada antes de abrir) -> recebem o estilo padrão do plugin."""
+    segura foi apagada antes de abrir) -> recebem o estilo padrão do plugin.
+    0.1.15 I1: `tabelas` = só essas entram no grupo (None = todas); a cópia continua inteira."""
     projeto = QgsProject.instance()
     raiz = projeto.layerTreeRoot()
     grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
     grupo.setCustomProperty(PROP_PROJETO, projeto_id)
     abertas = []
     for c in gpkg.ordem_desenho(gpkg.listar_camadas(caminho_gpkg)):
-        uri = "%s|layername=%s" % (caminho_gpkg, c["tabela"])
-        camada = QgsVectorLayer(uri, c["nome"], "ogr")
-        if not camada.isValid():
+        if tabelas is not None and c["tabela"] not in tabelas:
             continue
-        camada.setCustomProperty(PROP_PROJETO, projeto_id)
-        camada.setCustomProperty(PROP_TABELA, c["tabela"])
-        camada.setCustomProperty(PROP_FM_LAYER, c["fm_layer_id"])
-        camada.setCustomProperty(PROP_PROTEGIDA, 1 if c["protegida"] else 0)
-        if c["tabela"] in sem_estilo:
-            aplicar_estilo_padrao(camada)
-        if c["protegida"]:
-            camada.setReadOnly(True)
-            camada.setName("%s %s" % (c["nome"], textos.SO_LEITURA))
+        camada = _camada_do_gpkg(caminho_gpkg, c, projeto_id, sem_estilo, estilo_qgis)
+        if camada is None:
+            continue
         projeto.addMapLayer(camada, False)
         grupo.addLayer(camada)
         abertas.append(camada)
     return abertas
+
+
+# ---- 0.1.15 I1: camadas do grupo, visibilidade, aproximar --------------------------------
+def grupo_do_projeto(projeto_id):
+    for grupo in QgsProject.instance().layerTreeRoot().findGroups():
+        if grupo.customProperty(PROP_PROJETO) == projeto_id:
+            return grupo
+    return None
+
+
+def camadas_do_grupo(projeto_id):
+    """As camadas vetoriais do projeto DENTRO do grupo dele, na ordem da árvore (camada
+    do projeto que a pessoa tirou do grupo não conta)."""
+    grupo = grupo_do_projeto(projeto_id)
+    if grupo is None:
+        return []
+    return [no.layer() for no in grupo.findLayers()
+            if isinstance(no.layer(), QgsVectorLayer) and no.layer().customProperty(PROP_PROJETO) == projeto_id]
+
+
+def adicionar_camada(caminho_gpkg, projeto_id, tabela, sem_estilo=(), estilo_qgis=False):
+    """Abre depois uma tabela que a pessoa não tinha escolhido, no lugar certo do grupo
+    (mesma ordem de desenho de sempre). None = não abriu."""
+    grupo = grupo_do_projeto(projeto_id)
+    if grupo is None:
+        return None
+    ordem = gpkg.ordem_desenho(gpkg.listar_camadas(caminho_gpkg))
+    dados = [c for c in ordem if c["tabela"] == tabela]
+    if not dados:
+        return None
+    camada = _camada_do_gpkg(caminho_gpkg, dados[0], projeto_id, sem_estilo, estilo_qgis)
+    if camada is None:
+        return None
+    antes = [c["tabela"] for c in ordem[:ordem.index(dados[0])]]
+    posicao = 0
+    for i, filho in enumerate(grupo.children()):
+        if QgsLayerTree.isLayer(filho) and filho.layer() is not None \
+                and filho.layer().customProperty(PROP_TABELA) in antes:
+            posicao = i + 1
+    QgsProject.instance().addMapLayer(camada, False)
+    grupo.insertLayer(posicao, camada)
+    return camada
+
+
+def _no(camada):
+    return QgsProject.instance().layerTreeRoot().findLayer(camada.id())
+
+
+def esta_visivel(camada):
+    """A caixa da camada na árvore do QGIS (o que a pessoa marcou)."""
+    no = _no(camada)
+    return bool(no is not None and no.itemVisibilityChecked())
+
+
+def mostrar_camada(camada, visivel):
+    no = _no(camada)
+    if no is None:
+        return
+    if visivel and hasattr(no, "setItemVisibilityCheckedParentRecursive"):
+        no.setItemVisibilityCheckedParentRecursive(True)      # liga o grupo também
+    else:
+        no.setItemVisibilityChecked(bool(visivel))
+
+
+def caixa_no_mapa(camada, crs_mapa):
+    """(xmin, ymin, xmax, ymax) da camada no SRC do mapa; None sem extensão."""
+    try:
+        camada.updateExtents()
+        ext = camada.extent()
+        if ext is None or ext.isNull():
+            return None
+        if crs_mapa is not None and crs_mapa.isValid() and camada.crs().isValid() and camada.crs() != crs_mapa:
+            ext = QgsCoordinateTransform(camada.crs(), crs_mapa, QgsProject.instance()).transformBoundingBox(ext)
+        return (ext.xMinimum(), ext.yMinimum(), ext.xMaximum(), ext.yMaximum())
+    except Exception:   # reprojeção impossível: essa camada fica de fora
+        return None
+
+
+def aproximar(canvas, caixa):
+    """Leva o mapa até a caixa (já no SRC do mapa). Caixa de um ponto só = centraliza."""
+    if canvas is None or caixa is None:
+        return
+    x0, y0, x1, y1 = caixa
+    if x1 - x0 <= 0 and y1 - y0 <= 0:
+        canvas.setCenter(QgsPointXY(x0, y0))
+    else:
+        canvas.setExtent(QgsRectangle(x0, y0, x1, y1))
+    canvas.refresh()
 
 
 def camadas_do_projeto(projeto_id):

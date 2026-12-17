@@ -276,6 +276,90 @@ def lista_mostrada(projetos, busca, filtro, ordem, abertos, mudancas):
     return ordenar_projetos(lista)
 
 
+# ---- 0.1.15 I1: o card que mostra as camadas -----------------------------------------
+_ICONE_DA_FAMILIA = {"Point": "ponto", "LineString": "linha", "Polygon": "area"}
+
+
+def icone_do_tipo(tipo_geom):
+    """"ponto" | "linha" | "area" pelo tipo GeoJSON (Multi* conta igual); None = outro."""
+    from .feicao import familia
+    return _ICONE_DA_FAMILIA.get(familia(tipo_geom))
+
+
+def linhas_de_camadas(tabelas_do_gpkg, abertas):
+    """I1: as linhas do card de um projeto ABERTO. PURA.
+    `tabelas_do_gpkg`: gpkg.listar_camadas da cópia de trabalho, na ordem de desenho.
+    `abertas`: {tabela: info} das camadas do projeto DENTRO do grupo dele (camada fora
+    do grupo não conta). Tabela que não foi aberta (a pessoa escolheu não abrir) vem
+    com aberta=False (pode ser aberta depois). Camada aberta cuja tabela não está na
+    lista (cópia sumiu) vem no fim, para nunca sumir do card.
+    -> [{tabela, nome, icone, protegida, aberta, info}]"""
+    abertas = dict(abertas or {})
+    saida = []
+    for c in tabelas_do_gpkg or []:
+        tabela = c.get("tabela")
+        saida.append({"tabela": tabela, "nome": c.get("nome") or tabela, "icone": icone_do_tipo(c.get("tipo_geom")),
+                      "protegida": bool(c.get("protegida")), "aberta": tabela in abertas,
+                      "info": abertas.pop(tabela, None)})
+    for tabela, info in abertas.items():
+        info = info or {}
+        saida.append({"tabela": tabela, "nome": info.get("nome") or tabela, "icone": info.get("icone"),
+                      "protegida": bool(info.get("protegida")), "aberta": True, "info": info})
+    return saida
+
+
+def tabelas_que_comparam(linhas):
+    """Só as camadas ABERTAS entram na comparação e no envio: a que a pessoa não abriu
+    não vira "apagada" (ela nem foi lida). PURA."""
+    return [lin["tabela"] for lin in linhas if lin.get("aberta")]
+
+
+def tabelas_escolhidas(camadas, marcadas):
+    """I1 (projeto fechado): as tabelas marcadas, na ordem da lista; None quando TODAS
+    estão marcadas (abre como sempre); [] = nada marcado (o botão fica desligado). PURA."""
+    marcadas = set(marcadas or ())
+    escolha = [c.get("tabela") for c in camadas or [] if c.get("tabela") in marcadas]
+    if camadas and len(escolha) == len(camadas):
+        return None
+    return escolha
+
+
+def tabelas_para_reabrir(tabelas_do_gpkg, abertas):
+    """Atualizar um projeto aberto: com TODAS as camadas abertas reabre todas (as novas
+    da conta entram); com só algumas, reabre as mesmas; nenhuma no grupo (a pessoa tirou
+    todas) = todas. PURA. -> None | [tabelas]"""
+    todas = [c.get("tabela") for c in tabelas_do_gpkg or []]
+    abertas = set(abertas or ()) & set(todas)
+    if not todas or not abertas or set(todas) <= abertas:
+        return None
+    return [t for t in todas if t in abertas]
+
+
+def somar_extensoes(caixas, margem=0.05):
+    """I1: a extensão de várias camadas (já no SRC do mapa) somada, com uma pequena
+    margem. Caixa vazia, invertida ou com número estranho fica de fora. PURA.
+    [(xmin, ymin, xmax, ymax)] -> (xmin, ymin, xmax, ymax) | None"""
+    validas = []
+    for caixa in caixas or []:
+        try:
+            x0, y0, x1, y1 = [float(v) for v in caixa]
+        except (TypeError, ValueError):
+            continue
+        if any(v != v or v in (float("inf"), float("-inf")) for v in (x0, y0, x1, y1)):
+            continue
+        if x1 < x0 or y1 < y0:
+            continue
+        validas.append((x0, y0, x1, y1))
+    if not validas:
+        return None
+    x0 = min(c[0] for c in validas)
+    y0 = min(c[1] for c in validas)
+    x1 = max(c[2] for c in validas)
+    y1 = max(c[3] for c in validas)
+    dx, dy = (x1 - x0) * margem, (y1 - y0) * margem
+    return (x0 - dx, y0 - dy, x1 + dx, y1 + dy)
+
+
 def assinatura_da_lista(projetos):
     """O que identifica a lista de projetos (para o aviso de lista vazia)."""
     return "|".join(sorted(str(p.get("id") or "") for p in projetos))

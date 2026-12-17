@@ -14,7 +14,7 @@ import shutil
 import sqlite3
 import sys
 
-from qgis.core import Qgis, QgsApplication, QgsMessageLog
+from qgis.core import Qgis, QgsApplication, QgsLayerTree, QgsMessageLog, QgsProject
 from qgis.PyQt.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPainterPath,
                              QPalette, QPixmap)
@@ -185,10 +185,53 @@ class _RotuloDaCaixa(QLabel):
         self.setWordWrap(True)
         self.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
 
-    def mouseReleaseEvent(self, evento):
+    def mousePressEvent(self, evento):  # noqa: N802
+        evento.accept()          # 0.1.15: o clique fica aqui (não abre/fecha o card de fora)
+
+    def mouseReleaseEvent(self, evento):  # noqa: N802
         if self._caixa.isEnabled():
             self._caixa.toggle()
-        QLabel.mouseReleaseEvent(self, evento)
+        evento.accept()
+
+
+class _Cartao(QFrame):
+    """0.1.15 I1: clicar no card (fora dos botões) abre/fecha a lista de camadas."""
+
+    def __init__(self, ao_clicar=None):
+        QFrame.__init__(self)
+        self._ao_clicar = ao_clicar
+        if ao_clicar is not None:
+            self.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+
+    def mousePressEvent(self, evento):  # noqa: N802
+        if self._ao_clicar is not None and evento.button() == enum(Qt, "MouseButton", "LeftButton"):
+            evento.accept()
+            return
+        QFrame.mousePressEvent(self, evento)
+
+    def mouseReleaseEvent(self, evento):  # noqa: N802
+        if self._ao_clicar is not None and evento.button() == enum(Qt, "MouseButton", "LeftButton"):
+            ponto = evento.position().toPoint() if hasattr(evento, "position") else evento.pos()
+            if self.rect().contains(ponto):
+                QTimer.singleShot(0, self._ao_clicar)      # o card é redesenhado: fora do evento
+            evento.accept()
+            return
+        QFrame.mouseReleaseEvent(self, evento)
+
+
+class _Bloco(QWidget):
+    """Parte do card que segura os cliques (lista de camadas): clicar ali não fecha o card."""
+
+    def __init__(self):
+        QWidget.__init__(self)
+        self.setObjectName("fmTransparente")
+        self.setCursor(enum(Qt, "CursorShape", "ArrowCursor"))
+
+    def mousePressEvent(self, evento):  # noqa: N802
+        evento.accept()
+
+    def mouseReleaseEvent(self, evento):  # noqa: N802
+        evento.accept()
 
 
 class _CaixaFluxo(QWidget):
@@ -292,6 +335,10 @@ class PainelForestMap(QDockWidget):
         self._faixas_conta = []
         self._mudancas = None          # 0.1.15 J1: ids "com camada mudada" (só abertos; ao redesenhar)
         self._botoes_filtro = {}
+        self._expandidos = set()       # 0.1.15 I1: cards que mostram as camadas
+        self._escolha = {}             # pid (fechado) -> {"camadas": [...], "marcadas": set()}
+        self._caixas_visiveis = {}     # id da camada -> caixa do card (visível no QGIS)
+        self._redesenho_marcado = False
         self._montar_servicos()
         self._montar_interface()
         # 0.1.11 L1: a lista se atualiza sozinha quando o painel fica visível e
@@ -300,6 +347,7 @@ class PainelForestMap(QDockWidget):
         app = QgsApplication.instance()
         if app is not None and hasattr(app, "applicationStateChanged"):
             app.applicationStateChanged.connect(self._estado_do_app_mudou)
+        self._ligar_sinais_da_arvore(True)
         QTimer.singleShot(0, self.atualizar_tela)
 
     # ======================================================================
@@ -368,6 +416,51 @@ class PainelForestMap(QDockWidget):
                 app.applicationStateChanged.disconnect(self._estado_do_app_mudou)
             except (TypeError, RuntimeError):
                 pass
+        self._ligar_sinais_da_arvore(False)
+
+    # ---- 0.1.15 I1: a árvore de camadas do QGIS <-> cards ---------------------------------
+    def _sinais_da_arvore(self):
+        projeto = QgsProject.instance()
+        raiz = projeto.layerTreeRoot()
+        return [(raiz.visibilityChanged, self._visibilidade_na_arvore),
+                (projeto.layersAdded, self._marcar_redesenho), (projeto.layersRemoved, self._marcar_redesenho),
+                (raiz.addedChildren, self._marcar_redesenho), (raiz.removedChildren, self._marcar_redesenho)]
+
+    def _ligar_sinais_da_arvore(self, ligar):
+        for sinal, funcao in self._sinais_da_arvore():
+            try:
+                if ligar:
+                    sinal.connect(funcao)
+                else:
+                    sinal.disconnect(funcao)
+            except (TypeError, RuntimeError):
+                pass
+
+    def _visibilidade_na_arvore(self, no):
+        """Marcou/desmarcou na árvore -> a caixa do card acompanha (sem voltar o sinal)."""
+        if not QgsLayerTree.isLayer(no):
+            return
+        caixa = self._caixas_visiveis.get(no.layerId())
+        if caixa is None:
+            return
+        try:
+            caixa.blockSignals(True)
+            caixa.setChecked(no.itemVisibilityChecked())
+            caixa.blockSignals(False)
+        except RuntimeError:          # o card já foi redesenhado
+            self._caixas_visiveis.pop(no.layerId(), None)
+
+    def _marcar_redesenho(self, *_args):
+        """Camadas entraram/saíram da árvore: UM redesenho depois (nada de varredura em laço)."""
+        if self._redesenho_marcado or self._encerrado:
+            return
+        self._redesenho_marcado = True
+
+        def redesenhar():
+            self._redesenho_marcado = False
+            if not self._encerrado and self.tela is not None and self.tela.nome == painel_estado.TELA_PRINCIPAL:
+                self._desenhar_cartoes(manter_rolagem=True)
+        QTimer.singleShot(0, redesenhar)
 
     # ======================================================================
     # interface
@@ -1495,6 +1588,7 @@ class PainelForestMap(QDockWidget):
         posicao = barra.value()
         self._atualizar_aviso_vazio()
         _limpar_layout(self.lista_cartoes)
+        self._caixas_visiveis = {}
         ids = set(p.get("id") for p in self.projetos)
         abertos = ponte.projetos_abertos() & ids
         if recalcular or self._mudancas is None:
@@ -1528,9 +1622,13 @@ class PainelForestMap(QDockWidget):
     def _cartao(self, p, aberto, hoje):
         """R3 (mockup A): pasta + nome; contagens com ícones finos; "Atualizado <data>";
         aberto = fundo verde-claro, "✓ Aberto no QGIS" e "Atualizar" com contorno;
-        os outros com o botão cheio "Abrir no QGIS"."""
-        quadro = QFrame()
+        os outros com o botão cheio "Abrir no QGIS". 0.1.15 I1: clicar no card (fora dos
+        botões) mostra as camadas dentro dele; "Mostrar menos" fecha."""
+        pid = p["id"]
+        expandido = pid in self._expandidos and (aberto or pid in self._escolha)
+        quadro = _Cartao(lambda pr=p: self._alternar_camadas(pr))
         quadro.setObjectName("fmCartaoAberto" if aberto else "fmCartao")
+        quadro.setProperty("projeto_id", pid)
         # 0.1.11 F2: a altura vem do conteúdo (os rótulos com quebra de linha):
         # o cartão nunca fica menor que o texto dele.
         quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
@@ -1543,10 +1641,11 @@ class PainelForestMap(QDockWidget):
         linha.addWidget(self._icone_rotulo("sem_projeto.svg" if p.get("sem_projeto") else "pasta.svg"), 0,
                         enum(Qt, "AlignmentFlag", "AlignTop"))
         linha.addWidget(_rotulo(p.get("nome") or "", "fmNome"), 1)
-        manifesto = self.copia.ler_manifesto(p["id"])
+        manifesto = self.copia.ler_manifesto(pid)
         if painel_estado.mudou(p, manifesto):
             linha.addWidget(_rotulo(textos.CARTAO_MUDOU, "fmMudou", quebra=False), 0,
                             enum(Qt, "AlignmentFlag", "AlignTop"))
+        self._por_menu_do_cartao(linha, p, aberto)
         c.addLayout(linha)
         itens = painel_estado.itens_de_contagem(p.get("contagens"))
         if itens:                   # sem contagem positiva: nenhuma linha (nunca "0 pontos")
@@ -1560,30 +1659,245 @@ class PainelForestMap(QDockWidget):
             rotulo = _rotulo(texto, "fmContagem")
             rotulo.setContentsMargins(recuo, 0, 0, 0)
             c.addWidget(rotulo)
-        for nome in self._sem_nuvem.get(p["id"], []) if aberto else []:
+        for nome in self._sem_nuvem.get(pid, []) if aberto else []:
             linha_sem = _rotulo(textos.MAPA_SEM_NUVEM_LINHA.format(nome=nome, aviso=textos.MAPA_SEM_NUVEM))
             linha_sem.setProperty("estilo", painel_estado.ESTILO_AVISO)
             c.addWidget(linha_sem)
+        if p.get("sem_projeto"):
+            data = textos.SEM_PROJETO_SUB
+        else:
+            data = painel_estado.texto_atualizado(p.get("atualizado_em"), p.get("aparelho"), hoje)
+        if expandido:
+            self._camadas_no_cartao(c, p, aberto, data)
+            return quadro
         pe = QHBoxLayout()
         pe.setContentsMargins(recuo, 2, 0, 0)
         pe.setSpacing(8)
         coluna = QVBoxLayout()
         coluna.setSpacing(3)
-        if p.get("sem_projeto"):
-            coluna.addWidget(_rotulo(textos.SEM_PROJETO_SUB, "fmData"))
-        else:
-            coluna.addWidget(_rotulo(painel_estado.texto_atualizado(p.get("atualizado_em"), p.get("aparelho"), hoje),
-                                     "fmData"))
+        coluna.addWidget(_rotulo(data, "fmData"))
         if aberto:
             coluna.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmAberto", quebra=False))
         pe.addLayout(coluna, 1)
         if aberto:
             botao = _botao(textos.BOTAO_ATUALIZAR, "fmContorno", lambda _=False, pr=p: self.atualizar_projeto(pr))
         else:
-            botao = _botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self.abrir_projeto(pr))
+            botao = _botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self._clicou_abrir(pr))
         pe.addWidget(botao, 0, enum(Qt, "AlignmentFlag", "AlignBottom"))
         c.addLayout(pe)
+        ver = self._link_seta(textos.VER_CAMADAS, "seta_suave.svg", lambda _=False, pr=p: self._alternar_camadas(pr))
+        ver_linha = QHBoxLayout()
+        ver_linha.setContentsMargins(recuo - 6, 0, 0, 0)
+        ver_linha.addWidget(ver)
+        ver_linha.addStretch(1)
+        c.addLayout(ver_linha)
         return quadro
+
+    def _por_menu_do_cartao(self, linha, p, aberto):
+        """0.1.15 I2: o menu ⋮ do card (Etapa 4)."""
+        return None
+
+    def _link_seta(self, texto, icone, acao):
+        """ "⌄ Ver camadas" / "⌃ Mostrar menos": link suave com a seta antes do texto."""
+        link = _botao(texto, "fmLinkSuave", acao)
+        link.setIcon(self._icone_svg(icone))
+        link.setIconSize(QSize(12, 12))
+        return link
+
+    # ---- 0.1.15 I1: lista de camadas dentro do card -----------------------------------------
+    def _alternar_camadas(self, p):
+        pid = p["id"]
+        if pid in self._expandidos:
+            self._expandidos.discard(pid)
+            self._escolha.pop(pid, None)
+            self._desenhar_cartoes(manter_rolagem=True)
+            return
+        if pid in ponte.projetos_abertos() or pid in self._escolha:
+            self._expandidos.add(pid)
+            self._desenhar_cartoes(manter_rolagem=True)
+            return
+        self._ver_camadas(p)
+
+    def _clicou_abrir(self, p):
+        """ "Abrir no QGIS": com "Abrir todas as camadas" desligado (I5), mostra a lista
+        para escolher (o mesmo fluxo do "Ver camadas")."""
+        if configuracoes.abrir_escolhendo(self.config):
+            self._ver_camadas(p)
+        else:
+            self.abrir_projeto(p)
+
+    def _ver_camadas(self, p):
+        """Projeto FECHADO: baixa o .gpkg como sempre e lista as camadas, todas marcadas."""
+        pid = p["id"]
+        if not self._baixar_base(p):
+            return
+        try:
+            camadas = gpkg.ordem_desenho(gpkg.listar_camadas(self.copia.caminho_base(pid)))
+        except (sqlite3.Error, OSError, IOError) as erro:
+            self._log("lista de camadas: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
+            return
+        self._escolha[pid] = {"camadas": camadas, "marcadas": set(c["tabela"] for c in camadas)}
+        self._expandidos.add(pid)
+        self._desenhar_cartoes(manter_rolagem=True)
+
+    def _camadas_no_cartao(self, c, p, aberto, data):
+        bloco = _Bloco()
+        col = QVBoxLayout(bloco)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(6)
+        col.addWidget(self._fio())
+        if aberto:
+            self._linhas_abertas(col, p)
+            acoes = QHBoxLayout()
+            acoes.setSpacing(8)
+            aproximar = _botao(textos.APROXIMAR_PROJETO, "fmLinkForte", lambda _=False, pid=p["id"]:
+                               self._aproximar_projeto(pid))
+            aproximar.setIcon(self._icone_svg("lupa_mais.svg"))
+            aproximar.setIconSize(QSize(16, 16))
+            acoes.addWidget(aproximar)
+            acoes.addStretch(1)
+            acoes.addWidget(_botao(textos.BOTAO_ATUALIZAR, "fmContorno", lambda _=False, pr=p:
+                                   self.atualizar_projeto(pr)))
+            col.addLayout(acoes)
+            col.addWidget(_rotulo(textos.CARTAO_ABERTO_ATUALIZADO.format(atualizado=data), "fmAberto"))
+        else:
+            botao = self._linhas_escolha(col, p)
+            col.addWidget(botao)
+            col.addWidget(_rotulo(data, "fmData"))
+        menos = QHBoxLayout()
+        menos.addStretch(1)
+        menos.addWidget(self._link_seta(textos.MOSTRAR_MENOS, "seta_cima_suave.svg",
+                                        lambda _=False, pr=p: self._alternar_camadas(pr)))
+        menos.addStretch(1)
+        col.addLayout(menos)
+        c.addWidget(bloco)
+
+    def _linha_camada(self, col, icone, nome, marcada, ao_mudar, protegida=False, fora=False, conta=None,
+                      ao_aproximar=None):
+        """Caixa · ícone · nome (e "🔒 só leitura") · quantidade · lupa."""
+        linha = QHBoxLayout()
+        linha.setSpacing(8)
+        chk = QCheckBox()
+        chk.setAccessibleName(nome)
+        chk.setChecked(marcada)
+        chk.toggled.connect(ao_mudar)
+        linha.addWidget(chk, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        if icone:
+            linha.addWidget(self._icone_rotulo(icone + ".svg", 14), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        nomes = QVBoxLayout()
+        nomes.setSpacing(1)
+        rotulo = _RotuloDaCaixa(nome, chk)
+        rotulo.setObjectName("fmCamadaFora" if fora else "fmCamada")
+        nomes.addWidget(rotulo)
+        if protegida or fora:
+            sub = QHBoxLayout()
+            sub.setSpacing(4)
+            if protegida:
+                sub.addWidget(self._icone_rotulo("cadeado.svg", 12))
+            sub.addWidget(_rotulo(textos.CAMADA_SO_LEITURA if protegida and not fora else textos.CAMADA_NAO_ABERTA,
+                                  "fmCamadaConta"), 1)
+            nomes.addLayout(sub)
+        linha.addLayout(nomes, 1)
+        if conta is not None:
+            linha.addWidget(_rotulo(str(conta), "fmCamadaConta", quebra=False), 0,
+                            enum(Qt, "AlignmentFlag", "AlignTop"))
+        if ao_aproximar is not None:
+            lupa = QToolButton()
+            lupa.setObjectName("fmLupa")
+            lupa.setIcon(self._icone_svg("lupa_mais.svg"))
+            lupa.setIconSize(QSize(16, 16))
+            lupa.setToolTip(textos.APROXIMAR_CAMADA)
+            lupa.setAccessibleName("%s %s" % (textos.APROXIMAR_CAMADA, nome))
+            lupa.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+            lupa.clicked.connect(ao_aproximar)
+            linha.addWidget(lupa, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        col.addLayout(linha)
+        return chk
+
+    def _linhas_abertas(self, col, p):
+        """Projeto ABERTO: as camadas do grupo; a caixa = visível no QGIS (nos dois sentidos).
+        Tabela que a pessoa não abriu aparece sem marcar: marcar abre."""
+        pid = p["id"]
+        caminho = self.copia.caminho_trabalho(pid, p.get("nome") or pid)
+        try:
+            tabelas = gpkg.ordem_desenho(gpkg.listar_camadas(caminho)) if os.path.isfile(caminho) else []
+        except (sqlite3.Error, OSError, IOError) as erro:
+            self._log("camadas do card: %s" % erro, "Warning")
+            tabelas = []
+        abertas = {}
+        for camada in ponte.camadas_do_grupo(pid):
+            n, tipo = ponte.contagem_da_camada(camada)
+            abertas[camada.customProperty(ponte.PROP_TABELA) or camada.id()] = {
+                "camada": camada, "nome": ponte.nome_limpo(camada), "n": n, "icone": tipo,
+                "protegida": bool(int(camada.customProperty(ponte.PROP_PROTEGIDA) or 0))}
+        for lin in painel_estado.linhas_de_camadas(tabelas, abertas):
+            info = lin["info"]
+            if lin["aberta"]:
+                camada = info["camada"]
+                chk = self._linha_camada(
+                    col, lin["icone"] or info.get("icone"), info["nome"], ponte.esta_visivel(camada),
+                    lambda v, cm=camada: ponte.mostrar_camada(cm, v), protegida=lin["protegida"], conta=info["n"],
+                    ao_aproximar=lambda _=False, cm=camada: self._aproximar([cm]))
+                self._caixas_visiveis[camada.id()] = chk
+            else:
+                self._linha_camada(col, lin["icone"], lin["nome"], False,
+                                   lambda v, pr=p, tb=lin["tabela"]: v and self._abrir_tabela(pr, tb),
+                                   protegida=lin["protegida"], fora=True)
+
+    def _linhas_escolha(self, col, p):
+        """Projeto FECHADO depois do "Ver camadas": caixas (todas marcadas) e "Abrir as
+        marcadas no QGIS". -> o botão"""
+        escolha = self._escolha[p["id"]]
+        botao = _botao(textos.ABRIR_MARCADAS, "fmPrimario")
+
+        def mudou(tabela, marcada):
+            (escolha["marcadas"].add if marcada else escolha["marcadas"].discard)(tabela)
+            botao.setEnabled(painel_estado.tabelas_escolhidas(escolha["camadas"], escolha["marcadas"]) != [])
+
+        for cam in escolha["camadas"]:
+            self._linha_camada(col, painel_estado.icone_do_tipo(cam.get("tipo_geom")), cam.get("nome") or cam["tabela"],
+                               cam["tabela"] in escolha["marcadas"], lambda v, tb=cam["tabela"]: mudou(tb, v),
+                               protegida=bool(cam.get("protegida")))
+        botao.setEnabled(painel_estado.tabelas_escolhidas(escolha["camadas"], escolha["marcadas"]) != [])
+        botao.clicked.connect(lambda _=False, pr=p: self._abrir_marcadas(pr))
+        return botao
+
+    def _abrir_marcadas(self, p):
+        escolha = self._escolha.get(p["id"])
+        if not escolha:
+            return
+        tabelas = painel_estado.tabelas_escolhidas(escolha["camadas"], escolha["marcadas"])
+        if tabelas == []:
+            return
+        if self.abrir_projeto(p, tabelas) or p["id"] in ponte.projetos_abertos():
+            self._escolha.pop(p["id"], None)
+            self._expandidos.add(p["id"])
+            self._desenhar_cartoes(manter_rolagem=True)
+
+    def _abrir_tabela(self, p, tabela):
+        """Projeto aberto: marcar uma camada que não tinha sido aberta abre só ela."""
+        pid = p["id"]
+        caminho = self.copia.caminho_trabalho(pid, p.get("nome") or pid)
+        try:
+            estilos = gpkg.limpar_estilos_inseguros(caminho)       # S1 (de novo: nada muda se já limpo)
+            camada = ponte.adicionar_camada(caminho, pid, tabela, estilos["sem_estilo"],
+                                            configuracoes.estilo_do_qgis(self.config))
+        except (sqlite3.Error, OSError, IOError) as erro:
+            self._log("abrir camada %s: %s" % (tabela, erro), "Warning")
+            camada = None
+        if camada is None:
+            self._mostrar_aviso(textos.CAMADA_NAO_ABRIU.format(nome=tabela))
+        self._marcar_redesenho()
+
+    def _aproximar(self, camadas):
+        canvas = self.iface.mapCanvas()
+        crs = canvas.mapSettings().destinationCrs() if canvas is not None else None
+        caixa = painel_estado.somar_extensoes([ponte.caixa_no_mapa(cm, crs) for cm in camadas])
+        ponte.aproximar(canvas, caixa)
+
+    def _aproximar_projeto(self, pid):
+        self._aproximar(ponte.camadas_do_grupo(pid))
 
     def _contagem(self, icone, texto):
         """ "44 pontos" com o ícone fino (ponto, linha, área); os outros tipos só texto."""
@@ -1597,10 +1911,9 @@ class PainelForestMap(QDockWidget):
         lin.addWidget(_rotulo(texto, "fmContagem", quebra=False))
         return w
 
-    def abrir_projeto(self, p):
-        """Baixa (se mudou) e abre. True só se a cópia de trabalho foi refeita."""
+    def _baixar_base(self, p):
+        """Baixa o .gpkg da conta se mudou (a cópia-base). True = a base está boa."""
         pid = p["id"]
-        nome = p.get("nome") or pid
         try:
             hash_local = (self.copia.ler_manifesto(pid) or {}).get("hash") if self.copia.base_valida(pid) else None
             with self._ocupado():
@@ -1616,6 +1929,15 @@ class PainelForestMap(QDockWidget):
         except OSError as erro:
             self._log("erro ao gravar a base: %s" % erro, "Warning")
             self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
+            return False
+        return True
+
+    def abrir_projeto(self, p, tabelas=None):
+        """Baixa (se mudou) e abre. True só se a cópia de trabalho foi refeita.
+        0.1.15 I1: `tabelas` = só essas entram no grupo (None = todas)."""
+        pid = p["id"]
+        nome = p.get("nome") or pid
+        if not self._baixar_base(p):
             return False
         ponte.fechar_projeto(pid)
         refeita = True
@@ -1639,7 +1961,8 @@ class PainelForestMap(QDockWidget):
             self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
             self._desenhar_cartoes()
             return False
-        ponte.abrir_projeto(caminho, nome, pid, estilos["sem_estilo"])
+        ponte.abrir_projeto(caminho, nome, pid, estilos["sem_estilo"], tabelas,
+                            configuracoes.estilo_do_qgis(self.config))
         if estilos["ignoradas"]:
             nomes = dict((c["tabela"], c["nome"]) for c in gpkg.listar_camadas(caminho))
             aviso = textos.aviso_estilo_ignorado([nomes.get(t, t) for t, _m in estilos["ignoradas"]])
@@ -1676,9 +1999,18 @@ class PainelForestMap(QDockWidget):
                 return
         self._atualizar_situacao_lotes(registro)
         aplicados = [i for i, d in registro.aceitos.items() if d.get("situacao") == "aplicado"]
+        # 0.1.15 I1: quem abriu só algumas camadas continua com as mesmas depois de atualizar.
+        reabrir = None
+        caminho = self.copia.caminho_trabalho(pid, p.get("nome") or pid)
+        try:
+            if os.path.isfile(caminho):
+                no_grupo = [c.customProperty(ponte.PROP_TABELA) for c in ponte.camadas_do_grupo(pid)]
+                reabrir = painel_estado.tabelas_para_reabrir(gpkg.listar_camadas(caminho), no_grupo)
+        except (sqlite3.Error, OSError, IOError):
+            reabrir = None
         # P1b Q-14: só esquece o que foi enviado DEPOIS que a base nova entrou;
         # se a troca falhar, o envio guardado continua valendo (nada sai em dobro).
-        if not self.abrir_projeto(p):
+        if not self.abrir_projeto(p, reabrir):
             self._gravar_envio(destino_chave, estados, registro)
             return
         for estado in estados.values():
