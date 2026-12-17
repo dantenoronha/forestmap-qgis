@@ -450,3 +450,36 @@ def test_0_1_15_camada_nao_aberta_nao_entra_na_comparacao():
     r = comparar(info_pontos(), base, copia(base), estado)
     assert not r.tem_mudancas()                     # a aberta sem mudança: nada a enviar
     assert pe.marcacao_inicial(True, r) == (False, False)
+
+
+# ---- 0.1.15 I2/J2/J4: menu ⋮ ------------------------------------------------------------
+def test_0_1_15_itens_do_menu_por_estado():
+    assert pe.itens_do_menu(True) == ["aproximar", "mostrar", "escolher", "atualizar", None, "web", "salvar", None,
+                                      "fechar"]
+    assert pe.itens_do_menu(False) == ["abrir", "escolher", None, "web", "salvar"]
+    from forestmap.nucleo import textos
+    for item in pe.itens_do_menu(True) + pe.itens_do_menu(False):
+        assert item is None or textos.MENU_ITENS[item]
+    assert textos.MENU_ITENS["salvar"] == "Salvar cópia (.gpkg)…" and textos.MENU_ITENS["fechar"] == "Fechar do QGIS"
+
+
+def test_0_1_15_mostrar_ou_ocultar_todas_alterna():
+    assert pe.mostrar_todas([True, True]) is False          # todas visíveis -> oculta
+    assert pe.mostrar_todas([True, False]) is True          # alguma escondida -> mostra todas
+    assert pe.mostrar_todas([False, False]) is True
+    assert pe.mostrar_todas([]) is True
+
+
+def test_0_1_15_endereco_do_forestmap_web_com_e_sem_id():
+    assert pe.endereco_web({"id": "abc123"}) == "https://forestmapgeo.com.br/conta/#projetos/abc123"
+    assert pe.endereco_web({"id": "a b/c#d"}) == "https://forestmapgeo.com.br/conta/#projetos/a%20b%2Fc%23d"
+    assert pe.endereco_web({"id": "sem_projeto", "sem_projeto": True}) == (
+        "https://forestmapgeo.com.br/conta/#projetos/sem-projeto")
+    assert pe.endereco_web({"nome": "sem id"}) == "https://forestmapgeo.com.br/conta/"
+    assert pe.endereco_web(None) == "https://forestmapgeo.com.br/conta/"
+    assert all(pe.endereco_web(p).startswith("https://forestmapgeo.com.br/") for p in ({"id": "x"}, {}))
+
+
+def test_0_1_15_aviso_de_mudancas_nao_enviadas_ao_salvar_copia():
+    assert pe.titulo_salvar_copia("Fazenda", True) == "As mudanças ainda não enviadas não entram nesta cópia."
+    assert pe.titulo_salvar_copia("Fazenda", False) == "Salvar cópia de Fazenda"

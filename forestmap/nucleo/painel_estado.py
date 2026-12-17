@@ -360,6 +360,56 @@ def somar_extensoes(caixas, margem=0.05):
     return (x0 - dx, y0 - dy, x1 + dx, y1 + dy)
 
 
+# ---- 0.1.15 I2: o menu ⋮ de cada projeto ---------------------------------------------
+MENU_ABRIR, MENU_APROXIMAR, MENU_MOSTRAR, MENU_ESCOLHER, MENU_ATUALIZAR = (
+    "abrir", "aproximar", "mostrar", "escolher", "atualizar")
+MENU_WEB, MENU_SALVAR, MENU_FECHAR = "web", "salvar", "fechar"
+SEPARADOR = None
+
+
+def itens_do_menu(aberto):
+    """I2: os itens do ⋮ (None = linha separadora). PURA.
+    Aberto: Aproximar, Mostrar ou ocultar todas, Escolher camadas, Atualizar | ForestMap
+    Web, Salvar cópia | Fechar do QGIS. Fechado: Abrir no QGIS, Escolher camadas |
+    ForestMap Web, Salvar cópia."""
+    if aberto:
+        return [MENU_APROXIMAR, MENU_MOSTRAR, MENU_ESCOLHER, MENU_ATUALIZAR, SEPARADOR, MENU_WEB, MENU_SALVAR,
+                SEPARADOR, MENU_FECHAR]
+    return [MENU_ABRIR, MENU_ESCOLHER, SEPARADOR, MENU_WEB, MENU_SALVAR]
+
+
+def mostrar_todas(visiveis):
+    """ "Mostrar ou ocultar todas": todas visíveis -> oculta todas; senão mostra todas.
+    -> True = mostrar. PURA."""
+    visiveis = list(visiveis or [])
+    return not (visiveis and all(visiveis))
+
+
+def titulo_salvar_copia(nome, mudancas_nao_enviadas):
+    """J2: a janela de salvar avisa em UMA linha quando o projeto aberto tem mudanças
+    ainda não enviadas (elas não entram: a cópia é a versão da conta). PURA."""
+    if mudancas_nao_enviadas:
+        return textos.SALVAR_COPIA_AVISO
+    return textos.SALVAR_COPIA_TITULO.format(nome=nome)
+
+
+URL_CONTA = "https://forestmapgeo.com.br/conta/"
+ID_SEM_PROJETO_NO_SITE = "sem-projeto"
+
+
+def endereco_web(projeto):
+    """J4: a página do projeto na área da conta do site (#projetos/<id>; "Sem projeto" =
+    #projetos/sem-projeto). Sem id = a /conta. PURA."""
+    from urllib.parse import quote
+    projeto = projeto or {}
+    if projeto.get("sem_projeto") or projeto.get("id") == ID_SEM_PROJETO:
+        return URL_CONTA + "#projetos/" + ID_SEM_PROJETO_NO_SITE
+    pid = str(projeto.get("id") or "").strip()
+    if not pid:
+        return URL_CONTA
+    return URL_CONTA + "#projetos/" + quote(pid, safe="")
+
+
 def assinatura_da_lista(projetos):
     """O que identifica a lista de projetos (para o aviso de lista vazia)."""
     return "|".join(sorted(str(p.get("id") or "") for p in projetos))

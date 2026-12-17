@@ -139,6 +139,41 @@ CARTAO_ABERTO_ATUALIZADO = "✓ Aberto no QGIS · {atualizado}"
 CAMADAS_DO_PROJETO = "Camadas de {projeto}"
 CAMADA_NAO_ABRIU = "A camada {nome} não abriu no QGIS."
 
+# ---- 0.1.15 I2: menu ⋮ do projeto ---------------------------------------------------
+MENU_PROJETO_DICA = "Mais opções"
+MENU_ITENS = {
+    "abrir": "Abrir no QGIS",
+    "aproximar": "Aproximar no projeto",
+    "mostrar": "Mostrar ou ocultar todas",
+    "escolher": "Escolher camadas",
+    "atualizar": "Atualizar",
+    "web": "Abrir no ForestMap Web",
+    "salvar": "Salvar cópia (.gpkg)…",
+    "fechar": "Fechar do QGIS",
+}
+SALVAR_COPIA_TITULO = "Salvar cópia de {nome}"
+SALVAR_COPIA_AVISO = "As mudanças ainda não enviadas não entram nesta cópia."
+SALVAR_COPIA_FILTRO = "GeoPackage (*.gpkg)"
+SALVAR_COPIA_OK = "Cópia salva em {caminho}."
+SALVAR_COPIA_PROIBIDA = "Escolha outro arquivo: esse é a cópia que o ForestMap usa."
+SALVAR_COPIA_FALHOU = "Não deu para salvar a cópia. Confira a pasta escolhida e tente de novo."
+FECHAR_COM_PENDENCIA = ("A camada \"{camada}\" tem mudanças ainda não enviadas. Envie antes de fechar, "
+                        "ou elas se perdem quando o projeto abrir de novo.")
+FECHAR_MESMO_ASSIM = "Fechar mesmo assim?"
+FECHADO = "{nome} saiu do QGIS."
+# J6: trocar a pasta das cópias
+PASTA_TITULO = "Pasta nova para as cópias do ForestMap"
+PASTA_FECHE_ANTES = "Feche os projetos do ForestMap antes de trocar a pasta."
+PASTA_ESPERE = "Espere o mapa terminar de baixar ou enviar antes de trocar a pasta."
+PASTA_MOVIDA = "Cópias movidas para {pasta}."
+PASTA_ERRO = {
+    "pasta_invalida": "Escolha uma pasta do computador.",
+    "dentro": "Escolha uma pasta fora da pasta atual das cópias.",
+    "ocupada": "A pasta escolhida já tem cópias do ForestMap. Escolha uma pasta vazia.",
+    "espaco": "Falta espaço na pasta escolhida. As cópias continuam onde estavam.",
+    "conferencia": "Um arquivo não foi copiado direito. Nada mudou: as cópias continuam onde estavam.",
+}
+
 # ---- 0.1.15 I3: filtros e ordem ----------------------------------------------------
 FILTRO_ROTULOS = (("todos", "Todos"), ("abertos", "Abertos"), ("mudancas", "Com mudanças"), ("mapas", "Com mapas"))
 FILTRO_COM_NUMERO = "{rotulo} {n}"

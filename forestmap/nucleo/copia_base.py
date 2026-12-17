@@ -51,6 +51,41 @@ def _gravar_atomico(caminho, dados):
     os.replace(temporario, caminho)
 
 
+def destino_da_copia(destino):
+    """0.1.15 J2: o arquivo escolhido pela pessoa, sempre terminando em .gpkg."""
+    destino = (destino or "").strip()
+    if destino and not destino.lower().endswith(".gpkg"):
+        destino += ".gpkg"
+    return destino
+
+
+def _mesmo_arquivo(a, b):
+    def normal(c):
+        return os.path.normcase(os.path.realpath(os.path.abspath(c)))
+    return normal(a) == normal(b)
+
+
+def salvar_copia(caminho_base, destino, proibidos, hash_esperado=None):
+    """0.1.15 J2: grava em `destino` uma cópia da VERSÃO DA CONTA (a cópia-base). Nunca
+    escreve por cima da cópia-base nem da cópia de trabalho (`proibidos`: ValueError);
+    grava num temporário, confere o hash e só então põe no lugar. -> caminho final."""
+    destino = destino_da_copia(destino)
+    if not destino:
+        raise ValueError("sem destino")
+    for proibido in list(proibidos or []) + [caminho_base]:
+        if proibido and _mesmo_arquivo(destino, proibido):
+            raise ValueError("destino é uma cópia do próprio plugin")
+    esperado = (hash_esperado or sha256_de_arquivo(caminho_base)).lower()
+    temporario = destino + ".parcial"
+    shutil.copyfile(caminho_base, temporario)
+    if sha256_de_arquivo(temporario) != esperado:
+        with contextlib.suppress(OSError):
+            os.remove(temporario)
+        raise ErroIntegridade("a cópia não confere com a versão da conta")
+    os.replace(temporario, destino)
+    return destino
+
+
 class CopiaBase(object):
     def __init__(self, raiz):
         self.raiz = raiz

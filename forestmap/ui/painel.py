@@ -15,11 +15,11 @@ import sqlite3
 import sys
 
 from qgis.core import Qgis, QgsApplication, QgsLayerTree, QgsMessageLog, QgsProject
-from qgis.PyQt.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QDir, QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import (QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPainterPath,
                              QPalette, QPixmap)
-from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout,
-                                 QInputDialog, QLabel, QLayout, QLineEdit, QMenu, QMessageBox, QPushButton,
+from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFrame,
+                                 QHBoxLayout, QInputDialog, QLabel, QLayout, QLineEdit, QMenu, QMessageBox, QPushButton,
                                  QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QStyle, QStyleOptionTab,
                                  QStylePainter, QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget,
                                  QWidgetAction)
@@ -29,12 +29,13 @@ try:                                            # Qt5: QtWidgets; Qt6: QtGui
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtGui import QAction
 
-from ..nucleo import cofre_sistema, configuracoes, exemplo, gpkg, mapas, novo_projeto, painel_estado, pkce, textos
+from ..nucleo import (cofre_sistema, configuracoes, exemplo, gpkg, mapas, novo_projeto, painel_estado, pasta_copias,
+                      pkce, textos)
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
                               LimiteExcedido, NuvemRecusou,
                               SemAcesso, SemConexao, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
-from ..nucleo.copia_base import CopiaBase, ErroIntegridade, nome_seguro, sha256_de_arquivo
+from ..nucleo.copia_base import CopiaBase, ErroIntegridade, nome_seguro, salvar_copia, sha256_de_arquivo
 from ..nucleo.transferencia import TransferenciaFalsa, baixar_arquivo, enviar_partes
 from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de, situacao_do_lote
 from ..nucleo.registro import limpar
@@ -898,7 +899,39 @@ class PainelForestMap(QDockWidget):
         QDesktopServices.openUrl(QUrl.fromLocalFile(pasta))
 
     def _trocar_pasta_copias(self):
-        pass   # 0.1.15 Etapa 4 (J6)
+        """J6: só com nenhum projeto do ForestMap aberto e nada baixando/enviando. Move as
+        cópias (projetos e mapas) conferindo cada arquivo; falhou um, tudo fica na antiga."""
+        if ponte.projetos_abertos():
+            self._mostrar_aviso(textos.PASTA_FECHE_ANTES)
+            return
+        if self._trabalhando:
+            self._mostrar_aviso(textos.PASTA_ESPERE)
+            return
+        destino = QFileDialog.getExistingDirectory(self, textos.PASTA_TITULO, self.copia.raiz)
+        if not destino:
+            return
+        destino = os.path.normpath(destino)
+        if os.path.normcase(destino) == os.path.normcase(os.path.normpath(self.copia.raiz)):
+            return
+        itens = [(os.path.join(self.copia.raiz, "projetos"), "projetos"),
+                 (os.path.join(self.pasta_dados, "mapas"), "mapas")]
+        try:
+            with self._ocupado():
+                n, total = pasta_copias.mover_copias(itens, destino, lambda d: shutil.disk_usage(d).free)
+        except pasta_copias.ErroMover as erro:
+            self._log("trocar pasta: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.PASTA_ERRO.get(erro.motivo, textos.PASTA_ERRO["conferencia"]))
+            return
+        except OSError as erro:
+            self._log("trocar pasta: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.PASTA_ERRO["pasta_invalida"])
+            return
+        self.config.gravar(configuracoes.chave_da_pasta(self.demo), destino)
+        self.copia = CopiaBase(destino)
+        self.pasta_dados = destino
+        self._log("pasta das copias trocada: %d arquivos, %d bytes" % (n, total))
+        self._mensagem(textos.PASTA_MOVIDA.format(pasta=destino), "Success")
+        self._preencher_configuracoes()
 
     def _montar_aba_projetos(self):
         aba = QWidget()
@@ -1693,9 +1726,118 @@ class PainelForestMap(QDockWidget):
         c.addLayout(ver_linha)
         return quadro
 
+    _ICONES_DO_MENU = {"abrir": "pasta.svg", "aproximar": "lupa_mais.svg", "mostrar": "olho.svg",
+                       "escolher": "camadas.svg", "atualizar": "recarregar_menu.svg", "web": "globo.svg",
+                       "salvar": "baixar.svg", "fechar": "fechar.svg"}
+
     def _por_menu_do_cartao(self, linha, p, aberto):
-        """0.1.15 I2: o menu ⋮ do card (Etapa 4)."""
-        return None
+        """0.1.15 I2: o menu ⋮ do card (aberto x fechado), com o visual dos menus da 0.1.14."""
+        botao = QToolButton()
+        botao.setObjectName("fmMenuCartao")
+        botao.setIcon(self._icone_svg("tres_pontos.svg"))
+        botao.setIconSize(QSize(16, 16))
+        if botao.icon().isNull():
+            botao.setText("\u22ee")
+        botao.setFixedSize(24, 20)          # da altura do nome: a pasta e o nome ficam alinhados
+        botao.setToolTip(textos.MENU_PROJETO_DICA)
+        botao.setAccessibleName("%s: %s" % (textos.MENU_PROJETO_DICA, p.get("nome") or ""))
+        botao.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+        botao.setPopupMode(enum(QToolButton, "ToolButtonPopupMode", "InstantPopup"))
+        menu = QMenu(botao)
+        menu.setStyleSheet(self._folha)
+        acoes = {"abrir": lambda pr=p: self._clicou_abrir(pr),
+                 "aproximar": lambda pr=p: self._aproximar_projeto(pr["id"]),
+                 "mostrar": lambda pr=p: self._mostrar_ou_ocultar(pr["id"]),
+                 "escolher": lambda pr=p: self._escolher_camadas(pr),
+                 "atualizar": lambda pr=p: self.atualizar_projeto(pr),
+                 "web": lambda pr=p: QDesktopServices.openUrl(QUrl(painel_estado.endereco_web(pr))),
+                 "salvar": lambda pr=p: self._salvar_copia(pr), "fechar": lambda pr=p: self._fechar_do_qgis(pr)}
+        for item in painel_estado.itens_do_menu(aberto):
+            if item is None:
+                menu.addSeparator()
+                continue
+            acao = QAction(self._icone_svg(self._ICONES_DO_MENU[item]), textos.MENU_ITENS[item], menu)
+            acao.triggered.connect(lambda _=False, f=acoes[item]: QTimer.singleShot(0, f))
+            menu.addAction(acao)
+        botao.setMenu(menu)
+        linha.addWidget(botao, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        return botao
+
+    # ---- 0.1.15 I2/J2/J3: ações do menu ⋮ --------------------------------------------------
+    def _escolher_camadas(self, p):
+        pid = p["id"]
+        if pid in ponte.projetos_abertos():
+            self._expandidos.add(pid)
+            self._desenhar_cartoes(manter_rolagem=True)
+        elif pid in self._escolha:
+            self._expandidos.add(pid)
+            self._desenhar_cartoes(manter_rolagem=True)
+        else:
+            self._ver_camadas(p)
+
+    def _mostrar_ou_ocultar(self, pid):
+        camadas = ponte.camadas_do_grupo(pid)
+        mostrar = painel_estado.mostrar_todas([ponte.esta_visivel(c) for c in camadas])
+        for camada in camadas:
+            ponte.mostrar_camada(camada, mostrar)
+
+    def _pendencias(self, pid):
+        """Nomes das camadas do projeto com edição aberta ou mudança ainda não enviada."""
+        pendentes = [c.name() for c in ponte.com_edicao_pendente(pid)]
+        if self.copia.base_valida(pid):
+            pendentes += [c.name() for c in self._camadas_com_mudanca(pid, ponte.camadas_vetoriais_do_projeto(pid))]
+        return sorted(set(pendentes))
+
+    def _salvar_copia(self, p):
+        """J2: salva a VERSÃO DA CONTA (a cópia-base) num arquivo escolhido pela pessoa.
+        Fechado: baixa antes, se a conta mudou. Nunca escreve na base nem na de trabalho."""
+        pid = p["id"]
+        nome = p.get("nome") or pid
+        aberto = pid in ponte.projetos_abertos()
+        if aberto:
+            if not self.copia.base_valida(pid):
+                self._mostrar_aviso(textos.SALVAR_COPIA_FALHOU)
+                return
+        elif not self._baixar_base(p):
+            return
+        pendente = bool(aberto and self._pendencias(pid))
+        titulo = painel_estado.titulo_salvar_copia(nome, pendente)
+        sugestao = os.path.join(QDir.homePath(), nome_seguro(nome) + ".gpkg")
+        destino, _filtro = QFileDialog.getSaveFileName(self, titulo, sugestao, textos.SALVAR_COPIA_FILTRO)
+        if not destino:
+            return
+        proibidos = [self.copia.caminho_base(pid), self.copia.caminho_trabalho(pid, nome)]
+        try:
+            final = salvar_copia(self.copia.caminho_base(pid), destino, proibidos,
+                                 (self.copia.ler_manifesto(pid) or {}).get("hash"))
+        except ValueError:
+            self._mostrar_aviso(textos.SALVAR_COPIA_PROIBIDA)
+            return
+        except (OSError, ErroIntegridade) as erro:
+            self._log("salvar copia: %s" % erro, "Warning")
+            self._mostrar_aviso(textos.SALVAR_COPIA_FALHOU)
+            return
+        texto = textos.SALVAR_COPIA_OK.format(caminho=final)
+        self._mensagem(texto + (" " + textos.SALVAR_COPIA_AVISO if pendente else ""), "Success")
+
+    def _fechar_do_qgis(self, p):
+        """J3: tira o projeto do QGIS (ponte.fechar_projeto: camada da pessoa no grupo vai
+        para a raiz). Com mudança não enviada, pergunta antes."""
+        pid = p["id"]
+        pendentes = self._pendencias(pid)
+        if pendentes:
+            sim = enum(QMessageBox, "StandardButton", "Yes")
+            nao = enum(QMessageBox, "StandardButton", "No")
+            texto = "\n".join(textos.FECHAR_COM_PENDENCIA.format(camada=n) for n in pendentes)
+            if QMessageBox.question(self, textos.NOME, texto + "\n\n" + textos.FECHAR_MESMO_ASSIM, sim | nao,
+                                    nao) != sim:
+                return
+        ponte.fechar_projeto(pid)
+        self._sem_nuvem.pop(pid, None)
+        self._expandidos.discard(pid)
+        self._log("projeto fechado do QGIS: %s" % pid)
+        self._mensagem(textos.FECHADO.format(nome=p.get("nome") or pid))
+        self._desenhar_cartoes(manter_rolagem=True, recalcular=True)
 
     def _link_seta(self, texto, icone, acao):
         """ "⌄ Ver camadas" / "⌃ Mostrar menos": link suave com a seta antes do texto."""

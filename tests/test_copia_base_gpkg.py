@@ -195,3 +195,36 @@ def test_gpkg_do_exemplo_tem_fid_autoincremento(tmp_path):
             assert repetidos.fetchall() == []
     finally:
         con.close()
+
+
+# ---- 0.1.15 J2: Salvar cópia (.gpkg) = a versão da conta ---------------------------------
+def test_0_1_15_salvar_copia_grava_a_versao_da_conta_e_nunca_a_base_nem_o_trabalho(tmp_path):
+    from forestmap.nucleo.copia_base import salvar_copia
+    c = CopiaBase(str(tmp_path / "perfil"))
+    dados = b"GPKG-da-conta" * 50
+    man = c.gravar_base("p1", dados, "Fazenda")
+    trabalho = c.criar_copia_trabalho("p1", "Fazenda")
+    with open(trabalho, "ab") as f:
+        f.write(b"mudanca-nao-enviada")
+    base = c.caminho_base("p1")
+    for proibido in (base, trabalho, trabalho.upper() if os.name == "nt" else trabalho):
+        with pytest.raises(ValueError):
+            salvar_copia(base, proibido, [base, trabalho], man["hash"])
+    with open(base, "rb") as f:
+        assert f.read() == dados                                     # a base não mudou
+    destino = salvar_copia(base, str(tmp_path / "minha_copia"), [base, trabalho], man["hash"])
+    assert destino.endswith("minha_copia.gpkg")                       # .gpkg sempre
+    with open(destino, "rb") as f:
+        assert f.read() == dados                                     # a da conta, sem a mudança local
+    assert not os.path.exists(destino + ".parcial")
+
+
+def test_0_1_15_salvar_copia_que_nao_confere_nao_fica(tmp_path):
+    from forestmap.nucleo.copia_base import salvar_copia
+    base = str(tmp_path / "base.gpkg")
+    with open(base, "wb") as f:
+        f.write(b"x" * 100)
+    with pytest.raises(ErroIntegridade):
+        salvar_copia(base, str(tmp_path / "saida.gpkg"), [], "0" * 64)
+    assert not os.path.exists(str(tmp_path / "saida.gpkg"))
+    assert not os.path.exists(str(tmp_path / "saida.gpkg.parcial"))
