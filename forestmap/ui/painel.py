@@ -15,11 +15,18 @@ import sqlite3
 import sys
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
-from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
-from qgis.PyQt.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPainterPath, QPalette, QPixmap
+from qgis.PyQt.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtGui import (QColor, QCursor, QDesktopServices, QIcon, QPainter, QPainterPath, QPalette,
+                             QPixmap)
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout,
-                                 QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
-                                 QSizePolicy, QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+                                 QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea,
+                                 QSizePolicy, QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+                                 QWidgetAction)
+
+try:                                            # Qt5: QtWidgets; Qt6: QtGui
+    from qgis.PyQt.QtWidgets import QAction
+except ImportError:  # pragma: no cover
+    from qgis.PyQt.QtGui import QAction
 
 from ..nucleo import cofre_sistema, exemplo, gpkg, mapas, painel_estado, pkce, textos
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
@@ -217,9 +224,13 @@ class PainelForestMap(QDockWidget):
             icones = estilo.gravar_icones(os.path.join(QgsApplication.qgisSettingsDirPath(), "forestmap_estilo"))
         except OSError:
             icones = ""   # sem os ícones a caixa marcada fica só verde cheia (ainda legível)
-        corpo.setStyleSheet(estilo.folha(icones))
+        self._pasta_icones = icones
+        self._folha = estilo.folha(icones)
+        corpo.setStyleSheet(self._folha)
         caixa = QVBoxLayout(corpo)
-        caixa.setContentsMargins(8, 8, 8, 8)
+        # 0.1.14: a faixa verde do topo vai de borda a borda (sem margem no corpo).
+        caixa.setContentsMargins(0, 0, 0, 0)
+        caixa.setSpacing(0)
 
         self.barra_demo = self._montar_barra_demo()
         self.barra_demo.setVisible(self.demo)
@@ -234,7 +245,10 @@ class PainelForestMap(QDockWidget):
         linha_aviso.addWidget(_botao_fechar(lambda: self._mostrar_aviso("")), 0,
                               enum(Qt, "AlignmentFlag", "AlignTop"))
         self.aviso_quadro.hide()
-        caixa.addWidget(self.aviso_quadro)
+        margem_aviso = QHBoxLayout()
+        margem_aviso.setContentsMargins(8, 6, 8, 0)
+        margem_aviso.addWidget(self.aviso_quadro)
+        caixa.addLayout(margem_aviso)
 
         self.pilha = QStackedWidget()
         self.pg_a = self._montar_tela_a()
@@ -247,10 +261,86 @@ class PainelForestMap(QDockWidget):
         self.setWidget(corpo)
         self.setMinimumWidth(300)
 
+    # ---- 0.1.14: ícones SVG de texto e a faixa do topo ---------------------------------
+    def _icone_svg(self, arquivo):
+        if not self._pasta_icones:
+            return QIcon()
+        return QIcon(os.path.join(self._pasta_icones, arquivo))
+
+    def _icone_rotulo(self, arquivo, tamanho=16):
+        r = QLabel()
+        r.setPixmap(self._icone_svg(arquivo).pixmap(QSize(tamanho, tamanho)))
+        r.setFixedSize(tamanho, tamanho)
+        return r
+
+    def _marca(self):
+        """ "ForestMap QGIS" em curvas (SVG, N5); sem os ícones, texto na fonte do sistema."""
+        marca = QLabel()
+        marca.setAccessibleName("%s %s" % (textos.NOME, textos.MARCA_QGIS))
+        icone = self._icone_svg("marca_topo.svg")
+        if not icone.isNull():
+            largura, altura = int(round(estilo.MARCA_LARGURA)), int(round(estilo.MARCA_ALTURA))
+            marca.setPixmap(icone.pixmap(QSize(largura, altura)))
+        else:
+            marca.setObjectName("fmMarcaTexto")
+            cor = estilo.COR["topo_qgis"]
+            marca.setText('%s <span style="color:%s">%s</span>' % (textos.NOME, cor, textos.MARCA_QGIS))
+        return marca
+
+    def _faixa(self, com_conta):
+        """R1/R2: faixa verde com o ícone e a marca; com conta, a pílula "Assinante" e o
+        botão redondo com as iniciais (menu: nome, e-mail, este computador, Desconectar)."""
+        topo = QFrame()
+        topo.setObjectName("fmTopo")
+        lin = QHBoxLayout(topo)
+        lin.setContentsMargins(14, 12, 12, 12)
+        lin.setSpacing(10)
+        meio = enum(Qt, "AlignmentFlag", "AlignVCenter")
+        lin.addWidget(_icone(30), 0, meio)
+        lin.addWidget(self._marca(), 0, meio)
+        lin.addStretch(1)
+        if not com_conta:
+            return topo, None
+        pilula = _rotulo(textos.PILULA_ASSINANTE, "fmPilula", quebra=False)
+        lin.addWidget(pilula, 0, meio)
+        conta = QToolButton()
+        conta.setObjectName("fmConta")
+        conta.setFixedSize(26, 26)
+        conta.setToolTip(textos.MENU_CONTA)
+        conta.setAccessibleName(textos.MENU_CONTA)
+        conta.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+        conta.setPopupMode(enum(QToolButton, "ToolButtonPopupMode", "InstantPopup"))
+        menu = QMenu(conta)
+        menu.setStyleSheet(self._folha)
+        partes = {"pilula": pilula, "botao": conta}
+        for chave, nome_obj in (("nome", "fmNome"), ("email", "fmSuave"), ("computador", "fmSuave")):
+            rotulo = _rotulo("", nome_obj, quebra=False)
+            item = QWidgetAction(menu)
+            item.setDefaultWidget(rotulo)
+            menu.addAction(item)
+            partes[chave] = rotulo
+        partes["computador"].setText(textos.ESTE_COMPUTADOR.format(nome=self.computador))
+        menu.addSeparator()
+        sair = QAction(textos.DESCONECTAR, menu)
+        sair.triggered.connect(self.desconectar)
+        menu.addAction(sair)
+        conta.setMenu(menu)
+        lin.addWidget(conta, 0, meio)
+        seta = QToolButton()
+        seta.setObjectName("fmContaSeta")
+        seta.setIcon(self._icone_svg("seta_topo.svg"))
+        seta.setIconSize(QSize(12, 12))
+        seta.setAutoRaise(True)
+        seta.setToolTip(textos.MENU_CONTA)
+        seta.setAccessibleName(textos.MENU_CONTA)
+        seta.clicked.connect(conta.showMenu)
+        lin.addWidget(seta, 0, meio)
+        return topo, partes
+
     def _montar_barra_demo(self):
         barra = QFrame()
         lin = QVBoxLayout(barra)
-        lin.setContentsMargins(0, 0, 0, 4)
+        lin.setContentsMargins(8, 6, 8, 4)
         lin.addWidget(_rotulo(textos.DEMO_FAIXA, "fmDemo"))
         linha = QHBoxLayout()
         linha.addWidget(_rotulo(textos.DEMO_ESTADO, "fmSuave", quebra=False))
@@ -264,7 +354,13 @@ class PainelForestMap(QDockWidget):
 
     def _montar_tela_a(self):
         pg = QWidget()
-        c = QVBoxLayout(pg)
+        pg.setObjectName("fmPagina")
+        fora = QVBoxLayout(pg)
+        fora.setContentsMargins(0, 0, 0, 0)
+        fora.addWidget(self._faixa(False)[0])      # tela A: sem pílula e sem menu
+        c = QVBoxLayout()
+        c.setContentsMargins(16, 8, 16, 12)
+        fora.addLayout(c, 1)
         centro = enum(Qt, "AlignmentFlag", "AlignHCenter")
         icone = _icone(56)
         c.addSpacing(16)
@@ -285,35 +381,44 @@ class PainelForestMap(QDockWidget):
 
     def _montar_tela_aguardando(self):
         pg = QWidget()
-        c = QVBoxLayout(pg)
+        pg.setObjectName("fmPagina")
+        fora = QVBoxLayout(pg)
+        fora.setContentsMargins(0, 0, 0, 0)
+        fora.addWidget(self._faixa(False)[0])
+        c = QVBoxLayout()
+        c.setContentsMargins(16, 8, 16, 12)
+        fora.addLayout(c, 1)
         c.addSpacing(16)
         c.addWidget(_rotulo(textos.AGUARDANDO_TITULO, "fmTitulo"))
         c.addWidget(_rotulo(textos.AGUARDANDO_TEXTO))
-        c.addWidget(_botao(textos.AGUARDANDO_CANCELAR, acao=self._cancelar_conexao))
+        c.addWidget(_botao(textos.AGUARDANDO_CANCELAR, "fmNeutro", self._cancelar_conexao))
         c.addWidget(_botao(textos.A_LINK_CODIGO, "fmLink", self.usar_codigo))
         c.addStretch(1)
         return pg
 
-    def _cabecalho(self):
-        caixa = QHBoxLayout()
-        caixa.addWidget(_icone(30))
-        textos_col = QVBoxLayout()
-        nome = _rotulo("", "fmNome")
-        email = _rotulo("", "fmSuave")
-        textos_col.addWidget(nome)
-        textos_col.addWidget(email)
-        caixa.addLayout(textos_col, 1)
-        pilula = _rotulo(textos.PILULA_ASSINANTE, "fmPilula", quebra=False)
-        caixa.addWidget(pilula, 0, enum(Qt, "AlignmentFlag", "AlignVCenter"))  # pílula baixa, como no mockup
-        return caixa, nome, email, pilula
+    def _rodape(self, rotulo):
+        """Rodapé branco com fio de 1 px: "Este computador" (ou e-mail) + Desconectar."""
+        barra = QFrame()
+        barra.setObjectName("fmRodapeBarra")
+        lin = QHBoxLayout(barra)
+        lin.setContentsMargins(12, 6, 12, 6)
+        lin.addWidget(rotulo, 1)
+        lin.addWidget(_botao(textos.DESCONECTAR, "fmLink", self.desconectar))
+        return barra
 
     def _montar_tela_c(self):
         pg = QWidget()
-        c = QVBoxLayout(pg)
-        cab, self.c_nome, self.c_email, pilula = self._cabecalho()
-        pilula.hide()
-        c.addLayout(cab)
-        c.addSpacing(12)
+        pg.setObjectName("fmPagina")
+        fora = QVBoxLayout(pg)
+        fora.setContentsMargins(0, 0, 0, 0)
+        fora.setSpacing(0)
+        topo, conta = self._faixa(True)
+        conta["pilula"].hide()
+        self.c_nome, self.c_email, self.c_conta = conta["nome"], conta["email"], conta["botao"]
+        fora.addWidget(topo)
+        c = QVBoxLayout()
+        c.setContentsMargins(16, 16, 16, 12)
+        fora.addLayout(c, 1)
         self.c_titulo = _rotulo(textos.C_TITULO, "fmTitulo")
         self.c_texto1 = _rotulo(textos.C_TEXTO1)
         self.c_texto2 = _rotulo(textos.C_TEXTO2)
@@ -322,34 +427,40 @@ class PainelForestMap(QDockWidget):
                               lambda: QDesktopServices.openUrl(QUrl(self.c_url)))
         for w in (self.c_titulo, self.c_texto1, self.c_texto2, self.c_botao):
             c.addWidget(w)
-        c.addWidget(_botao(textos.C_BOTAO_ATUALIZAR, acao=self.atualizar_tela))
+        c.addWidget(_botao(textos.C_BOTAO_ATUALIZAR, "fmContorno", self.atualizar_tela))
         c.addStretch(1)
         self.c_rodape = _rotulo("", "fmRodape")
-        c.addWidget(self.c_rodape)
-        c.addWidget(_botao(textos.DESCONECTAR, "fmLink", self.desconectar))
+        fora.addWidget(self._rodape(self.c_rodape))
         return pg
 
     def _montar_tela_principal(self):
         pg = QWidget()
+        pg.setObjectName("fmPagina")
         c = QVBoxLayout(pg)
         c.setContentsMargins(0, 0, 0, 0)
-        cab, self.p_nome, self.p_email, self.p_pilula = self._cabecalho()
-        c.addLayout(cab)
+        c.setSpacing(0)
+        topo, conta = self._faixa(True)
+        self.p_nome, self.p_email, self.p_pilula, self.p_conta = (conta["nome"], conta["email"], conta["pilula"],
+                                                                  conta["botao"])
+        c.addWidget(topo)
         self.faixa_e = _rotulo("", "fmFaixa")
         self.faixa_e.hide()
-        c.addWidget(self.faixa_e)
+        margem = QHBoxLayout()
+        margem.setContentsMargins(10, 8, 10, 0)
+        margem.addWidget(self.faixa_e)
+        c.addLayout(margem)
 
         self.abas = QTabWidget()
-        self.abas.addTab(self._montar_aba_projetos(), textos.ABA_PROJETOS)
-        self.abas.addTab(self._montar_aba_enviar(), textos.ABA_ENVIAR)
+        self.abas.setDocumentMode(True)
+        self.abas.tabBar().setExpanding(True)
+        self.abas.setIconSize(QSize(16, 16))
+        self.abas.addTab(self._montar_aba_projetos(), self._icone_svg("pasta.svg"), textos.ABA_PROJETOS)
+        self.abas.addTab(self._montar_aba_enviar(), self._icone_svg("celular.svg"), textos.ABA_ENVIAR)
         self.abas.currentChanged.connect(self._aba_mudou)
         c.addWidget(self.abas, 1)
 
-        rodape = QHBoxLayout()
         self.p_computador = _rotulo(textos.ESTE_COMPUTADOR.format(nome=self.computador), "fmRodape")
-        rodape.addWidget(self.p_computador, 1)
-        rodape.addWidget(_botao(textos.DESCONECTAR, "fmLink", self.desconectar))
-        c.addLayout(rodape)
+        c.addWidget(self._rodape(self.p_computador))
         return pg
 
     def _montar_aba_projetos(self):
@@ -521,6 +632,7 @@ class PainelForestMap(QDockWidget):
         self.c_botao.setText(botao)
         self.c_nome.setText(nome)
         self.c_email.setText(email)
+        self.c_conta.setText(painel_estado.iniciais(nome, email))
         self.c_rodape.setText(textos.CONECTADO_COMO.format(email=email))
         self._mostrar_tela(painel_estado.TELA_C)
 
@@ -547,6 +659,7 @@ class PainelForestMap(QDockWidget):
             return
         self.p_nome.setText(nome)
         self.p_email.setText(email)
+        self.p_conta.setText(painel_estado.iniciais(nome, email))     # 0.1.14 R2
         self.p_pilula.setVisible(self.tela.assinante)
         self.faixa_e.setText(self.tela.faixa or "")
         self.faixa_e.setVisible(bool(self.tela.faixa))
@@ -823,12 +936,12 @@ class PainelForestMap(QDockWidget):
         self._desenhar_cartoes()
         return refeita
 
-    def _camadas_com_mudanca(self, pid, estados=None):
-        """As camadas vetoriais do projeto aberto que mudaram em relação à cópia-base
+    def _camadas_com_mudanca(self, pid, camadas, estados=None):
+        """As camadas (vetoriais) que mudaram em relação à cópia-base do projeto `pid`
         (a mesma comparação do envio). `estados` None = lidos do envio, sem gravar."""
         if estados is None:
             estados = self._ler_envio(pid)[0]
-        linhas = self._comparar_camadas(ponte.camadas_vetoriais_do_projeto(pid), pid, estados)
+        linhas = self._comparar_camadas(camadas, pid, estados)
         return [lin["camada"] for lin in linhas if lin["resultado"] is not None and lin["resultado"].tem_mudancas()]
 
     def atualizar_projeto(self, p):
@@ -836,7 +949,8 @@ class PainelForestMap(QDockWidget):
         pendentes = [c.name() for c in ponte.com_edicao_pendente(pid)]
         destino_chave = pid
         estados, registro = self._ler_envio(destino_chave)
-        pendentes += [c.name() for c in self._camadas_com_mudanca(pid, estados)]
+        pendentes += [c.name() for c in self._camadas_com_mudanca(pid, ponte.camadas_vetoriais_do_projeto(pid),
+                                                                  estados)]
         if pendentes:
             sim = enum(QMessageBox, "StandardButton", "Yes")
             nao = enum(QMessageBox, "StandardButton", "No")
@@ -1162,7 +1276,8 @@ class PainelForestMap(QDockWidget):
         com_mudanca = []
         for pid in abertos:
             try:
-                if self.copia.base_valida(pid) and self._camadas_com_mudanca(pid):
+                if self.copia.base_valida(pid) and self._camadas_com_mudanca(
+                        pid, ponte.camadas_vetoriais_do_projeto(pid)):
                     com_mudanca.append(pid)
             except Exception as erro:   # nunca impede o painel de escolher o destino
                 self._log("destino padrao (%s): %s" % (pid, type(erro).__name__), "Warning")

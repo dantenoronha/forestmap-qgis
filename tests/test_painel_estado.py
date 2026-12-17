@@ -271,3 +271,13 @@ def test_destino_padrao_pelas_mudancas():
     assert d(ps, {"antigo", "recente"}, ["antigo", "recente"]) == "recente"  # os 2 mudaram: mais recente
     assert d(ps, {"sem_projeto", "antigo"}, ["sem_projeto"]) == "sem_projeto"
     assert d(ps, {"fora-da-lista"}, ["fora-da-lista"]) is None              # aberto que a conta não tem
+
+
+def test_0_1_14_iniciais_do_menu_da_conta():
+    assert pe.iniciais("Dante Noronha") == "DN"
+    assert pe.iniciais("Dante Noronha de Mello Franco") == "DF"        # primeira e última palavra
+    assert pe.iniciais("Anderson") == "A"                               # um nome só
+    assert pe.iniciais("", "anderson@exemplo.com") == "A"               # sem nome: e-mail
+    assert pe.iniciais(None, None) == "?"
+    assert pe.iniciais("  érica   ávila ") == "ÉÁ"                      # acentos ficam
+    assert pe.iniciais("Ícaro") == "Í"
