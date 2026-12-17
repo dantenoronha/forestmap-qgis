@@ -165,24 +165,45 @@ def test_religar_a_demonstracao_nao_mostra_mudou(tmp_path):
 
 
 def test_marcacao_inicial_das_camadas():
-    """P1c O-1: camada do ForestMap indo para OUTRO projeto começa desmarcada."""
+    """Camada com mudanças começa marcada. 0.1.13 (decisão 46): o antigo caso O-1
+    ("outro projeto -> desmarcada") saiu: essa camada nem entra na lista
+    (coberto em test_camada_de_outro_projeto_nao_entra_no_envio)."""
     com_mudanca = _res(copia(base_pontos()) + [F(9, ponto(-55, -11))])
     sem_mudanca = _res(copia(base_pontos()))
     protegida = _res(copia(base_pontos()) + [F(9, ponto(-55, -11))], protegida=True)
     da_pessoa = comparar(InfoCamada("u", "Talhões", "Point"), None, [F(1, ponto(-55, -11))], EstadoCamada(),
                          Contador())
     m = pe.marcacao_inicial
-    assert m(True, com_mudanca, "demo-fazenda", "demo-fazenda") == (True, True)     # volta ao próprio projeto
-    assert m(True, com_mudanca, "demo-fazenda", "demo-talhao") == (True, False)     # outro projeto
-    assert m(True, com_mudanca, "demo-fazenda", None) == (True, False)              # projeto novo
-    assert m(True, com_mudanca, "demo-fazenda", "sem_projeto") == (True, False)     # Sem projeto
-    assert m(True, com_mudanca, "sem_projeto", "sem_projeto") == (True, True)
-    assert m(True, da_pessoa, None, "demo-talhao") == (True, True)                  # camada da pessoa: igual
-    assert m(True, da_pessoa, None, None) == (True, True)
-    assert m(True, sem_mudanca, None, None) == (False, False)
-    assert m(True, protegida, "demo-fazenda", "demo-fazenda") == (False, False)
-    assert m(False, com_mudanca, "demo-fazenda", "demo-fazenda") == (False, False)  # envio desligado (E)
-    assert m(True, None, None, None) == (False, False)
+    assert m(True, com_mudanca) == (True, True)       # volta ao próprio projeto
+    assert m(True, da_pessoa) == (True, True)         # camada da pessoa (ou de projeto apagado, E1)
+    assert m(True, sem_mudanca) == (False, False)
+    assert m(True, protegida) == (False, False)
+    assert m(False, com_mudanca) == (False, False)    # envio desligado (E)
+    assert m(True, None) == (False, False)
+
+
+def test_camada_de_outro_projeto_nao_entra_no_envio():
+    """0.1.13 D1/D2/E1: camada aberta de OUTRO projeto do ForestMap não aparece na
+    aba Enviar (já está na conta: enviar duplicaria)."""
+    entra = pe.camada_entra_no_envio
+    conta = ["demo-fazenda", "facul766", "sem_projeto"]
+    assert not entra("demo-fazenda", "facul766", conta, True)      # outro projeto -> fora
+    assert entra("facul766", "facul766", conta, True)              # mesmo projeto -> dentro
+    assert entra(None, "facul766", conta, True)                    # camada da pessoa -> dentro
+    assert entra("", "facul766", conta, False)
+    assert entra(None, None, conta, True)                          # da pessoa indo a projeto novo
+    assert not entra("sem_projeto", "facul766", conta, True)       # "Sem projeto" indo para Facul -> fora
+    assert entra("sem_projeto", "sem_projeto", conta, True)
+    assert not entra("facul766", "sem_projeto", conta, True)
+    assert not entra("facul766", None, conta, True)                # projeto novo: as do outro projeto ficam fora
+    # E1: projeto apagado no app
+    assert entra("apagado", "facul766", conta, True)               # lista carregada -> volta como da pessoa
+    assert not entra("apagado", "facul766", [], False)             # lista NÃO carregada (rede) -> fora
+    assert not entra("apagado", "facul766", conta, False)
+    # "sem_projeto" conta como existente sempre, mesmo fora da lista
+    assert not entra("sem_projeto", "facul766", ["facul766"], True)
+    assert pe.camada_orfa("apagado", conta, True) and not pe.camada_orfa("facul766", conta, True)
+    assert not pe.camada_orfa(None, conta, True) and not pe.camada_orfa("sem_projeto", [], True)
 
 
 def test_p4_lote_antigo_com_conflito_aparece_como_aplicado(tmp_path):

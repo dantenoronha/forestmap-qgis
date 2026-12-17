@@ -121,6 +121,7 @@ class PainelForestMap(QDockWidget):
         self.tela = None
         self._sem_acesso = painel_estado.ControleSemAcesso()   # 0.1.10 F1
         self.projetos = []
+        self._lista_carregada = False   # 0.1.13 E1: a lista veio do servidor sem erro
         self._linhas = []
         self._destino_novo = None
         self._ocupado_n = 0
@@ -651,6 +652,7 @@ class PainelForestMap(QDockWidget):
         self.cliente.desconectar()
         self.conta = None
         self.projetos = []
+        self._lista_carregada = False
         self._mostrar_tela(painel_estado.TELA_A)
 
     # ======================================================================
@@ -663,6 +665,7 @@ class PainelForestMap(QDockWidget):
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             return
+        self._lista_carregada = True
         self._sem_acesso.deu_certo()
         self._desenhar_cartoes()
         self._preencher_destinos()
@@ -697,6 +700,7 @@ class PainelForestMap(QDockWidget):
         if lista is None:
             return
         self._sem_acesso.deu_certo()
+        self._lista_carregada = True
         self.projetos = painel_estado.ordenar_projetos(lista)
         self._desenhar_cartoes(manter_rolagem=True)
         self._preencher_destinos()
@@ -1184,6 +1188,13 @@ class PainelForestMap(QDockWidget):
             dados["novo_projeto_id"] = guardado
         self.copia.gravar_envio(chave_destino, dados)
 
+    def _camadas_do_envio(self, projeto_destino):
+        """0.1.13 D1/D2/E1: as camadas vetoriais que aparecem para este destino."""
+        ids = [p.get("id") for p in self.projetos]
+        return [c for c in ponte.camadas_vetoriais()
+                if painel_estado.camada_entra_no_envio(c.customProperty(ponte.PROP_PROJETO), projeto_destino,
+                                                       ids, self._lista_carregada)]
+
     def _comparar_camadas(self, lista, projeto_destino, estados):
         """Lê cada camada (reprojetada para 4674) e compara com a cópia-base."""
         linhas = []
@@ -1224,7 +1235,8 @@ class PainelForestMap(QDockWidget):
         self._atualizar_situacao_lotes(registro)
         hoje = datetime.date.today()
         projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
-        linhas = self._comparar_camadas(ponte.camadas_vetoriais(), projeto_destino, estados)
+        # 0.1.13 D1/E1: camada de outro projeto do ForestMap nem é lida (já está na conta).
+        linhas = self._comparar_camadas(self._camadas_do_envio(projeto_destino), projeto_destino, estados)
         self._gravar_envio(chave_destino, estados, registro)
         for linha in linhas:
             r = linha["resultado"]
@@ -1236,8 +1248,7 @@ class PainelForestMap(QDockWidget):
             n, tipo_geom = ponte.contagem_da_camada(linha["camada"])
             nome = painel_estado.texto_camada_com_contagem(ponte.nome_limpo(linha["camada"]), n, tipo_geom)
             chk = QCheckBox(nome)
-            pode, marcada = painel_estado.marcacao_inicial(
-                self.tela.envio_ligado, r, linha["camada"].customProperty(ponte.PROP_PROJETO), projeto_destino)
+            pode, marcada = painel_estado.marcacao_inicial(self.tela.envio_ligado, r)
             chk.setEnabled(pode)
             chk.setChecked(marcada)
             chk.toggled.connect(self._atualizar_resumo)
@@ -1254,6 +1265,8 @@ class PainelForestMap(QDockWidget):
         self._rasters = []
         for r in self._linhas_de_raster(projeto_destino, chave_destino):
             self._desenhar_raster(r, hoje)
+        if not self._linhas and not self._rasters:      # 0.1.13 E2
+            self.lista_camadas.addWidget(_rotulo(textos.NADA_PARA_ESTE_PROJETO, "fmSuave"))
         self.lista_camadas.addStretch(1)
         self._atualizar_resumo()
 

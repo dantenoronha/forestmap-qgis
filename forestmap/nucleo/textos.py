@@ -127,6 +127,8 @@ SIT_SEM_MUDANCA = "Sem mudanças"
 SIT_SEM_IDENTIDADE = "Sem a coluna fm_id · só vai como camada nova"
 SIT_RECUSADA = "Não pode ser enviada: {motivo}"
 SIT_AGUARDANDO = "Não enviado · tentar de novo"
+# 0.1.13 E2: todas as camadas abertas são de outro projeto (nada a mostrar).
+NADA_PARA_ESTE_PROJETO = "Nenhuma camada para enviar a este projeto."
 VAI_PARA = "Vai para:"
 DESTINO_SEM_PROJETO = "Sem projeto"
 DESTINO_NOVO = "Projeto novo…"

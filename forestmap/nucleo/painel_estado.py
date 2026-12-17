@@ -176,21 +176,39 @@ def mudou(projeto, manifesto):
     return (projeto.get("hash") or "").lower() != (manifesto.get("hash") or "").lower()
 
 
-def marcacao_inicial(envio_ligado, resultado, projeto_da_camada, projeto_destino):
+def marcacao_inicial(envio_ligado, resultado):
     """(pode_marcar, comeca_marcada) da caixa da camada em "Enviar ao celular".
 
-    P1c O-1 (decisão do dono): camada do ForestMap aberta (`projeto_da_camada`) indo
-    para OUTRO projeto começa desmarcada — só vai se a pessoa marcar; evita copiar o
-    projeto inteiro sem querer. Camada da própria pessoa (sem projeto de origem) e
-    camada indo para o próprio projeto começam marcadas quando têm mudanças.
+    Camada com mudanças começa marcada. 0.1.13 (decisão 46, substitui a 23/O-1):
+    camada de OUTRO projeto do ForestMap nem entra na lista (`camada_entra_no_envio`),
+    então aqui não há mais o caso "outro projeto -> desmarcada".
     """
     pode = bool(envio_ligado and resultado is not None
                 and resultado.modo not in ("protegida", "recusada") and resultado.tem_mudancas())
-    if not pode:
-        return False, False
-    if projeto_da_camada and projeto_da_camada != projeto_destino:
-        return True, False
-    return True, True
+    return pode, pode
+
+
+# ---- 0.1.13 (decisão 46): quem aparece em "Enviar ao celular" ---------------------
+ID_SEM_PROJETO = "sem_projeto"
+
+
+def camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada):
+    """E1: camada aberta de um projeto que NÃO existe mais na conta (apagado no app).
+    Só com a lista carregada do servidor (lista vazia por erro de rede não libera nada).
+    "sem_projeto" existe sempre. PURA."""
+    if not projeto_da_camada or projeto_da_camada == ID_SEM_PROJETO or not lista_carregada:
+        return False
+    return projeto_da_camada not in set(ids_projetos_da_conta or ())
+
+
+def camada_entra_no_envio(projeto_da_camada, projeto_destino, ids_projetos_da_conta, lista_carregada):
+    """D1/D2/E1: a camada aparece na aba Enviar para este destino? PURA.
+    Sem projeto de origem (camada da pessoa) -> sim; do próprio destino -> sim;
+    de outro projeto do ForestMap (inclusive "Sem projeto") -> não (já está na conta:
+    enviar duplicaria), exceto se o projeto de origem foi apagado da conta (E1)."""
+    if not projeto_da_camada or projeto_da_camada == projeto_destino:
+        return True
+    return camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada)
 
 
 def lotes_para_consultar(registro, limite=10):
