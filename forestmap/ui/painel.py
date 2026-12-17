@@ -28,7 +28,7 @@ try:                                            # Qt5: QtWidgets; Qt6: QtGui
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtGui import QAction
 
-from ..nucleo import cofre_sistema, exemplo, gpkg, mapas, painel_estado, pkce, textos
+from ..nucleo import cofre_sistema, exemplo, gpkg, mapas, novo_projeto, painel_estado, pkce, textos
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
                               LimiteExcedido, NuvemRecusou,
                               SemAcesso, SemConexao, enviar_mudancas)
@@ -576,7 +576,14 @@ class PainelForestMap(QDockWidget):
         recarregar = _botao(textos.BOTAO_RECARREGAR, acao=self.atualizar_tela)
         self._so_icone(recarregar, "recarregar.svg", textos.BOTAO_RECARREGAR)
         topo.addWidget(recarregar)
+        # 0.1.14 R5: "+ Novo projeto" abre o formulário curto no topo da lista.
+        self.btn_novo = _botao(textos.BOTAO_NOVO_PROJETO, "fmContorno", self._abrir_formulario_novo)
+        self.btn_novo.setIcon(self._icone_svg("mais.svg"))
+        self.btn_novo.setIconSize(QSize(16, 16))
+        topo.addWidget(self.btn_novo)
         c.addLayout(topo)
+        self.form_novo = self._montar_formulario_novo()
+        c.addWidget(self.form_novo)
         # 0.1.8: lista vazia = um aviso com X; fechado, só volta se a lista mudar.
         self.aviso_vazio = QFrame()
         self.aviso_vazio.setObjectName("fmFaixa")
@@ -619,6 +626,129 @@ class PainelForestMap(QDockWidget):
         c.addWidget(self.lbl_transferencia)
         c.addWidget(_rotulo(textos.RODAPE_PROJETOS, "fmRodape"))
         return aba
+
+    def _montar_formulario_novo(self):
+        """Mockup B: título, texto curto, "Nome do projeto", Cancelar e "Criar e abrir no QGIS"."""
+        form = QFrame()
+        form.setObjectName("fmFormulario")
+        form.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
+        c = QVBoxLayout(form)
+        c.setContentsMargins(12, 13, 12, 13)
+        c.setSpacing(8)
+        titulo = QHBoxLayout()
+        titulo.setSpacing(7)
+        titulo.addWidget(self._icone_rotulo("pasta_mais.svg"))
+        titulo.addWidget(_rotulo(textos.NOVO_TITULO, "fmTitulo"), 1)
+        c.addLayout(titulo)
+        c.addWidget(_rotulo(textos.NOVO_TEXTO, "fmTextoForm"))
+        self.campo_novo = QLineEdit()
+        self.campo_novo.setPlaceholderText(textos.NOVO_CAMPO)
+        self.campo_novo.setAccessibleName(textos.NOVO_CAMPO)
+        self.campo_novo.setMaxLength(novo_projeto.LIMITE_NOME)
+        self.campo_novo.returnPressed.connect(self._criar_projeto_novo)
+        self.campo_novo.textChanged.connect(lambda _t: self.aviso_novo.hide())
+        c.addWidget(self.campo_novo)
+        self.aviso_novo = _rotulo("")
+        self.aviso_novo.setProperty("estilo", painel_estado.ESTILO_AVISO)
+        self.aviso_novo.hide()
+        c.addWidget(self.aviso_novo)
+        acoes = _CaixaFluxo(espaco_h=8, espaco_v=6, direita=True)
+        acoes.addWidget(_botao(textos.NOVO_CANCELAR, "fmNeutro", self._fechar_formulario_novo))
+        acoes.addWidget(_botao(textos.NOVO_CRIAR, "fmPrimario", self._criar_projeto_novo))
+        c.addWidget(acoes)
+        form.hide()
+        return form
+
+    def _abrir_formulario_novo(self):
+        self.form_novo.show()
+        self.aviso_novo.hide()
+        self.campo_novo.setFocus()
+
+    def _fechar_formulario_novo(self):
+        self.campo_novo.clear()
+        self.aviso_novo.hide()
+        self.form_novo.hide()
+
+    def _criar_projeto_novo(self):
+        """R5/N3: valida o nome, cria o grupo "ForestMap — <nome>" vazio no QGIS e deixa
+        o "Vai para" nele. Nada vai ao servidor: o projeto nasce na conta no 1º envio."""
+        nome = self.campo_novo.text()
+        nomes = [p.get("nome") for p in self.projetos] + [g["nome"] for g in ponte.achar_grupos_novos()]
+        ok, aviso = novo_projeto.validar_nome(nome, nomes)
+        if not ok:
+            self.aviso_novo.setText(aviso)
+            self.aviso_novo.show()
+            return
+        nome = novo_projeto.limpar_nome(nome)
+        ponte.criar_grupo_novo(nome, novo_projeto.chave_destino_novo(nome))
+        self._destino_novo = nome
+        self._fechar_formulario_novo()
+        self._desenhar_cartoes()
+        self._preencher_destinos()
+        self._escolher_destino({"novo_projeto_nome": nome})
+        self._log("projeto novo criado no QGIS (ainda não na conta)")
+        self._mensagem(textos.NOVO_CRIADO.format(nome=nome), "Success")
+
+    def _grupos_novos(self):
+        """N1: os grupos de projeto novo abertos que ainda não viraram projeto da conta,
+        com o estado de cada um (sem envio / enviado)."""
+        ids = [p.get("id") for p in self.projetos]
+        saida = []
+        for g in ponte.achar_grupos_novos():
+            dados = self.copia.ler_envio(g["chave"])
+            enviado = bool(((dados.get("registro") or {}).get("aceitos")))
+            g = dict(g, novo_projeto_id=dados.get("novo_projeto_id"),
+                     estado=novo_projeto.estado_do_grupo_novo(dados.get("novo_projeto_id"), enviado, ids))
+            saida.append(g)
+        return saida
+
+    def _quadro_grupo_novo(self, g):
+        """N1: card do projeto novo no topo da lista: etiqueta, sem contagens, sem botão."""
+        quadro = QFrame()
+        quadro.setObjectName("fmCartao")
+        quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
+        c = QVBoxLayout(quadro)
+        c.setContentsMargins(12, 11, 12, 11)
+        c.setSpacing(6)
+        linha = QHBoxLayout()
+        linha.setSpacing(7)
+        linha.addWidget(self._icone_rotulo("pasta.svg"), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        linha.addWidget(_rotulo(g["nome"], "fmNome"), 1)
+        c.addLayout(linha)
+        etiqueta, estilo_e = novo_projeto.cartao_do_grupo_novo(g["estado"])
+        baixo = QHBoxLayout()
+        baixo.setContentsMargins(23, 0, 0, 0)
+        situacao = _rotulo(etiqueta)
+        situacao.setProperty("estilo", estilo_e)
+        baixo.addWidget(situacao)
+        baixo.addStretch(1)
+        c.addLayout(baixo)
+        sub = _rotulo(textos.NOVO_SUB, "fmData")
+        sub.setContentsMargins(23, 0, 0, 0)
+        c.addWidget(sub)
+        return quadro
+
+    def _converter_grupos_novos(self):
+        """N4: o projeto novo apareceu na lista da conta -> vira projeto normal. O que foi
+        enviado ao destino novo passa a valer para o projeto (nada sai em dobro); as
+        camadas da pessoa saem do grupo para a raiz; abre pelo "Abrir no QGIS" de sempre.
+        Ainda não listado: o grupo fica e tenta de novo no próximo Recarregar."""
+        por_id = dict((p.get("id"), p) for p in self.projetos)
+        for g in self._grupos_novos():
+            if g["estado"] != novo_projeto.NA_CONTA:
+                continue
+            pid = g["novo_projeto_id"]
+            dados = self.copia.ler_envio(g["chave"])
+            if not self.copia.ler_envio(pid).get("camadas"):
+                self.copia.gravar_envio(pid, {"camadas": dados.get("camadas") or {},
+                                              "registro": dados.get("registro") or {}})
+            ponte.desfazer_grupo_novo(g["chave"])
+            if self._destino_novo == g["nome"]:
+                self._destino_novo = None
+            self._log("projeto novo já na conta, aberto como projeto: %s" % pid)
+            self.abrir_projeto(por_id[pid])
+            self._preencher_destinos()
+            self._escolher_destino({"projeto_id": pid})
 
     def _so_icone(self, botao, arquivo, dica):
         """Botão só de ícone (34 x 34) com dica e nome para leitor de tela."""
@@ -909,6 +1039,7 @@ class PainelForestMap(QDockWidget):
         self._sem_acesso.deu_certo()
         self._desenhar_cartoes()
         self._preencher_destinos()
+        self._converter_grupos_novos()
 
     # ---- 0.1.11 L1/L2: a lista se atualiza sozinha -------------------------------
     def _visibilidade_mudou(self, visivel):
@@ -944,6 +1075,7 @@ class PainelForestMap(QDockWidget):
         self.projetos = painel_estado.ordenar_projetos(lista)
         self._desenhar_cartoes(manter_rolagem=True)
         self._preencher_destinos()
+        self._converter_grupos_novos()
 
     def _fechar_aviso_vazio(self):
         QSettings().setValue(CHAVE_VAZIO_FECHADO, painel_estado.assinatura_da_lista(self.projetos))
@@ -967,6 +1099,9 @@ class PainelForestMap(QDockWidget):
         hoje = datetime.date.today()
         busca = self.busca.text()
         mostrados = painel_estado.filtrar_projetos(self.projetos, busca)
+        for g in painel_estado.filtrar_projetos(self._grupos_novos(), busca):      # 0.1.14 N1
+            if novo_projeto.cartao_do_grupo_novo(g["estado"]):
+                self.lista_cartoes.addWidget(self._quadro_grupo_novo(g))
         for p in mostrados:
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
         estado = painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca)
@@ -1411,41 +1546,65 @@ class PainelForestMap(QDockWidget):
         atual = self.combo_destino.currentData()
         self.combo_destino.blockSignals(True)
         self.combo_destino.clear()
+        pasta = self._icone_svg("pasta.svg")
         for p in self.projetos:
             if not p.get("sem_projeto"):
-                self.combo_destino.addItem(p.get("nome") or p["id"], {"projeto_id": p["id"]})
-        self.combo_destino.addItem(textos.DESTINO_SEM_PROJETO, {"sem_projeto": True})
-        if self._destino_novo:
-            self.combo_destino.addItem(self._destino_novo, {"novo_projeto_nome": self._destino_novo})
+                self.combo_destino.addItem(pasta, p.get("nome") or p["id"], {"projeto_id": p["id"]})
+        self.combo_destino.addItem(self._icone_svg("sem_projeto.svg"), textos.DESTINO_SEM_PROJETO,
+                                   {"sem_projeto": True})
+        novos = [g["nome"] for g in self._grupos_novos() if g["estado"] != novo_projeto.NA_CONTA]
+        if self._destino_novo and self._destino_novo not in novos:
+            novos.append(self._destino_novo)
+        for nome in novos:
+            self.combo_destino.addItem(pasta, nome, {"novo_projeto_nome": nome})
         self.combo_destino.addItem(textos.DESTINO_NOVO, None)
         padrao = atual
         if padrao is None:
-            # 0.1.13 D3: o projeto aberto que tem camada alterada (escolha manual nunca é trocada).
-            pid = painel_estado.destino_padrao(self.projetos, *self._abertos_e_com_mudanca())
-            if pid is not None:
+            # 0.1.13 D3 (+ 0.1.14: grupo novo com camada mudada conta como aberto com
+            # mudança). Escolha manual nunca é trocada.
+            ordem, abertos, com_mudanca = self._abertos_e_com_mudanca()
+            pid = painel_estado.destino_padrao(ordem, abertos, com_mudanca)
+            if pid is not None and pid.startswith(painel_estado.PREFIXO_GRUPO_NOVO):
+                nome = [g["nome"] for g in ordem if g.get("id") == pid][0]
+                padrao = {"novo_projeto_nome": nome}
+            elif pid is not None:
                 sem = any(p.get("sem_projeto") for p in self.projetos if p.get("id") == pid)
                 padrao = {"sem_projeto": True} if sem else {"projeto_id": pid}
-        for i in range(self.combo_destino.count()):
-            if padrao is not None and self.combo_destino.itemData(i) == padrao:
-                self.combo_destino.setCurrentIndex(i)
-                break
+        self._escolher_destino(padrao)
         self.combo_destino.blockSignals(False)
 
+    def _escolher_destino(self, dados):
+        for i in range(self.combo_destino.count()):
+            if dados is not None and self.combo_destino.itemData(i) == dados:
+                self.combo_destino.setCurrentIndex(i)
+                return True
+        return False
+
     def _abertos_e_com_mudanca(self):
-        """(abertos, abertos com mudança). Com um projeto aberto só, não compara à toa."""
+        """(ordem, abertos, abertos com mudança). Os grupos de projeto novo entram no
+        topo da ordem ("novo:<chave>"). Com um aberto só, não compara à toa."""
         ids = set(p.get("id") for p in self.projetos)
-        abertos = [pid for pid in ponte.projetos_abertos() if pid in ids]
+        grupos = [dict(g, id=painel_estado.PREFIXO_GRUPO_NOVO + g["chave"]) for g in self._grupos_novos()
+                  if g["estado"] != novo_projeto.NA_CONTA]
+        ordem = grupos + list(self.projetos)
+        abertos = [pid for pid in ponte.projetos_abertos() if pid in ids] + [g["id"] for g in grupos]
         if len(abertos) < 2:
-            return abertos, []
+            return ordem, abertos, []
         com_mudanca = []
         for pid in abertos:
             try:
-                if self.copia.base_valida(pid) and self._camadas_com_mudanca(
-                        pid, ponte.camadas_vetoriais_do_projeto(pid)):
+                if pid.startswith(painel_estado.PREFIXO_GRUPO_NOVO):
+                    chave = pid[len(painel_estado.PREFIXO_GRUPO_NOVO):]
+                    mudou = self._camadas_com_mudanca(None, ponte.camadas_do_grupo_novo(chave),
+                                                      self._ler_envio(chave)[0])
+                else:
+                    mudou = self.copia.base_valida(pid) and self._camadas_com_mudanca(
+                        pid, ponte.camadas_vetoriais_do_projeto(pid))
+                if mudou:
                     com_mudanca.append(pid)
             except Exception as erro:   # nunca impede o painel de escolher o destino
                 self._log("destino padrao (%s): %s" % (pid, type(erro).__name__), "Warning")
-        return abertos, com_mudanca
+        return ordem, abertos, com_mudanca
 
     def _destino_escolhido(self, indice):
         if self.combo_destino.itemData(indice) is None:
@@ -1470,7 +1629,7 @@ class PainelForestMap(QDockWidget):
         if destino.get("projeto_id"):
             return destino["projeto_id"]
         if destino.get("novo_projeto_nome"):
-            return "novo_" + destino["novo_projeto_nome"]
+            return novo_projeto.chave_destino_novo(destino["novo_projeto_nome"])
         return "sem_projeto"
 
     def _ler_envio(self, chave_destino):
@@ -1488,12 +1647,25 @@ class PainelForestMap(QDockWidget):
             dados["novo_projeto_id"] = guardado
         self.copia.gravar_envio(chave_destino, dados)
 
-    def _camadas_do_envio(self, projeto_destino):
-        """0.1.13 D1/D2/E1: as camadas vetoriais que aparecem para este destino."""
+    def _camadas_do_envio(self, destino):
+        """0.1.13 D1/D2/E1 + 0.1.14 N2: as camadas vetoriais que aparecem para este destino.
+        Camada da pessoa dentro do grupo de um projeto novo pertence a ele (origem
+        "novo:<chave>") e só aparece quando o destino é esse projeto novo."""
         ids = [p.get("id") for p in self.projetos]
-        return [c for c in ponte.camadas_vetoriais()
-                if painel_estado.camada_entra_no_envio(c.customProperty(ponte.PROP_PROJETO), projeto_destino,
-                                                       ids, self._lista_carregada)]
+        no_grupo = {}
+        for g in ponte.achar_grupos_novos():
+            for camada in ponte.camadas_do_grupo_novo(g["chave"]):
+                no_grupo[camada.id()] = painel_estado.PREFIXO_GRUPO_NOVO + g["chave"]
+        if destino.get("novo_projeto_nome"):
+            alvo = painel_estado.PREFIXO_GRUPO_NOVO + self._chave_destino(destino)
+        else:
+            alvo = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+        saida = []
+        for c in ponte.camadas_vetoriais():
+            origem = c.customProperty(ponte.PROP_PROJETO) or no_grupo.get(c.id())
+            if painel_estado.camada_entra_no_envio(origem, alvo, ids, self._lista_carregada):
+                saida.append(c)
+        return saida
 
     def _comparar_camadas(self, lista, projeto_destino, estados):
         """Lê cada camada (reprojetada para 4674) e compara com a cópia-base."""
@@ -1536,7 +1708,7 @@ class PainelForestMap(QDockWidget):
         hoje = datetime.date.today()
         projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
         # 0.1.13 D1/E1: camada de outro projeto do ForestMap nem é lida (já está na conta).
-        linhas = self._comparar_camadas(self._camadas_do_envio(projeto_destino), projeto_destino, estados)
+        linhas = self._comparar_camadas(self._camadas_do_envio(destino), projeto_destino, estados)
         self._gravar_envio(chave_destino, estados, registro)
         for linha in linhas:
             r = linha["resultado"]
@@ -1582,7 +1754,7 @@ class PainelForestMap(QDockWidget):
     def _atualizar_resumo(self, *_):
         marcadas = self._marcadas()
         rasters = self._rasters_marcados()
-        self.lbl_resumo.setText(textos.RESUMO.format(resumo=self._texto_do_resumo(marcadas, rasters)))
+        self.lbl_resumo.setText(self._texto_do_resumo(marcadas, rasters))
         tem = any(m["resultado"].tem_mudancas() for m in marcadas) or bool(rasters)
         n = len(marcadas) + len(rasters)
         self.btn_enviar.setText(textos.botao_enviar(n, tem))

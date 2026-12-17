@@ -13,7 +13,7 @@ Só API que existe desde o QGIS 3.0.
 import json
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFillSymbol, QgsGeometry,
-                       QgsLineSymbol, QgsMarkerSymbol, QgsProject, QgsSingleSymbolRenderer, QgsSymbol,
+                       QgsLayerTree, QgsLineSymbol, QgsMarkerSymbol, QgsProject, QgsSingleSymbolRenderer, QgsSymbol,
                        QgsVectorLayer, QgsWkbTypes)
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.PyQt.QtGui import QColor
@@ -27,6 +27,9 @@ PROP_PROJETO = "forestmap/projeto_id"
 PROP_TABELA = "forestmap/tabela"
 PROP_PROTEGIDA = "forestmap/protegida"
 PROP_FM_LAYER = "forestmap/fm_layer_id"
+# 0.1.14 N1: o grupo de um "Novo projeto" (ainda não na conta). Ficam no .qgz salvo.
+PROP_NOVO_NOME = "forestmap/novo_nome"
+PROP_NOVO_CHAVE = "forestmap/novo_chave"
 
 
 # ---- abrir ---------------------------------------------------------------------------
@@ -114,6 +117,64 @@ def fechar_projeto(projeto_id):
                 if camada is not None and not camada.customProperty(PROP_PROJETO):
                     raiz.insertLayer(0, camada)
             raiz.removeChildNode(grupo)
+
+
+# ---- 0.1.14: grupo do "Novo projeto" ------------------------------------------------
+def _grupos(no):
+    for filho in no.children():
+        if QgsLayerTree.isGroup(filho):
+            yield filho
+            for neto in _grupos(filho):
+                yield neto
+
+
+def criar_grupo_novo(nome, chave):
+    """Cria (vazio, no topo da árvore) o grupo "ForestMap — <nome>" do projeto novo."""
+    raiz = QgsProject.instance().layerTreeRoot()
+    grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome))
+    grupo.setCustomProperty(PROP_NOVO_NOME, nome)
+    grupo.setCustomProperty(PROP_NOVO_CHAVE, chave)
+    return grupo
+
+
+def _grupo_novo(chave):
+    for grupo in _grupos(QgsProject.instance().layerTreeRoot()):
+        if grupo.customProperty(PROP_NOVO_CHAVE) == chave:
+            return grupo
+    return None
+
+
+def achar_grupos_novos():
+    """[{nome, chave}] dos grupos de projeto novo abertos (também depois de reabrir o .qgz)."""
+    saida = []
+    for grupo in _grupos(QgsProject.instance().layerTreeRoot()):
+        chave = grupo.customProperty(PROP_NOVO_CHAVE)
+        if chave and chave not in [g["chave"] for g in saida]:
+            saida.append({"nome": grupo.customProperty(PROP_NOVO_NOME) or grupo.name(), "chave": chave})
+    return saida
+
+
+def camadas_do_grupo_novo(chave):
+    """As camadas vetoriais dentro do grupo do projeto novo."""
+    grupo = _grupo_novo(chave)
+    if grupo is None:
+        return []
+    return [no.layer() for no in grupo.findLayers()
+            if isinstance(no.layer(), QgsVectorLayer) and no.layer().isValid()]
+
+
+def desfazer_grupo_novo(chave):
+    """N4: o projeto novo chegou à conta. As camadas da pessoa saem do grupo para a
+    raiz (o arquivo dela não é tocado) e o grupo some — como no fechar_projeto."""
+    grupo = _grupo_novo(chave)
+    if grupo is None:
+        return
+    raiz = QgsProject.instance().layerTreeRoot()
+    for no in list(grupo.findLayers()):
+        if no.layer() is not None:
+            raiz.insertLayer(0, no.layer())
+    pai = grupo.parent() or raiz
+    pai.removeChildNode(grupo)
 
 
 def projetos_abertos():

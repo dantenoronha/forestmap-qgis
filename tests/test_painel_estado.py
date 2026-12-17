@@ -307,3 +307,18 @@ def test_0_1_14_busca_sem_resultado_e_diferente_de_lista_vazia():
     assert pe.estado_da_lista(4, 0, "zzz") == pe.LISTA_SEM_RESULTADO
     assert pe.estado_da_lista(4, 4, "  ") == pe.LISTA_OK
     assert pe.estado_da_lista(4, 1, "faz") == pe.LISTA_OK
+
+
+def test_0_1_14_camada_no_grupo_novo_entra_so_no_proprio_destino():
+    """N2: camada da pessoa dentro do grupo do projeto novo X (origem "novo:<chave>")
+    só aparece quando o "Vai para" é X; nunca vira "órfã" (E1 não vale para ela)."""
+    entra = pe.camada_entra_no_envio
+    conta = ["facul766", "sem_projeto"]
+    x = pe.PREFIXO_GRUPO_NOVO + "novo_Fazenda Nova"
+    assert entra(x, x, conta, True)
+    assert not entra(x, "facul766", conta, True)
+    assert not entra(x, "sem_projeto", conta, True)
+    assert not entra(x, pe.PREFIXO_GRUPO_NOVO + "novo_Outra", conta, True)
+    assert not pe.camada_orfa(x, conta, True)
+    assert entra(None, x, conta, True)                              # camada solta da pessoa: D2
+    assert not entra("facul766", x, conta, True)                    # do Facul indo ao projeto novo: fora

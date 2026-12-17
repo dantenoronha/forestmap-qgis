@@ -179,6 +179,7 @@ def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
     """Como se o celular tivesse sincronizado: aplica os lotes e muda o .gpkg."""
     servidor.aplicar_todos()
     servidor.celular_importa_pedidos()      # 0.1.11: imagens enviadas pelo QGIS entram no projeto
+    criar_projetos_novos(servidor, pasta, agora_iso)    # 0.1.14: o "Novo projeto" chega à conta
     for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
         if pid != projeto_id:
             continue
@@ -191,3 +192,50 @@ def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
             projeto["atualizado_em"] = agora_iso
         servidor.adicionar_projeto(projeto, _ler_bytes(caminho))
     _salvar_estado(servidor, pasta)
+
+
+_TABELA_DO_TIPO = {"Point": ("pontos", "Pontos", "POINT"), "LineString": ("trilhas", "Trilhas", "LINESTRING"),
+                   "Polygon": ("areas", "Áreas", "POLYGON")}
+
+
+def criar_projetos_novos(servidor, pasta, agora_iso=None):
+    """0.1.14 (decisão 47, N4): como o celular, o lote aplicado com destino "projeto
+    novo" cria o projeto na conta (só na demonstração). Cada feição criada vai para a
+    camada do tipo dela; o .gpkg nasce desse conteúdo. -> ids criados."""
+    existentes = set(p["id"] for p in servidor.projetos)
+    novos = {}
+    for lote in sorted(servidor.lotes.values(), key=lambda lt: lt["ordem"]):
+        destino = (lote.get("corpo") or {}).get("destino") or {}
+        pid = destino.get("novo_projeto_id")
+        if lote["situacao"] != "aplicado" or not pid or pid in existentes:
+            continue
+        projeto = novos.setdefault(pid, {"nome": destino.get("novo_projeto_nome") or pid, "feicoes": {}})
+        for camada in lote["corpo"].get("camadas") or []:
+            for m in camada.get("mudancas") or []:
+                geom = m.get("geometria") or {}
+                if m.get("op") == "criar" and geom.get("type") in _TABELA_DO_TIPO:
+                    atributos = m.get("atributos") or {}
+                    nome = atributos.get("nome") or atributos.get("talhao") or ""
+                    projeto["feicoes"].setdefault(geom["type"], []).append(
+                        {"geom": geom, "fm_id": m.get("fm_id"), "fm_rev": 1,
+                         "atributos": _attrs(str(nome), agora_iso or "", "enviado do QGIS")})
+    qml = {"Point": gpkg.QML_PONTO.format(cor=COR_PONTO, tamanho="2.2"), "LineString": gpkg.QML_LINHA.format(
+        cor=COR_TRILHA), "Polygon": gpkg.QML_AREA.format(cor=COR_AREA, borda=BORDA_AREA)}
+    for pid, projeto in novos.items():
+        camadas = []
+        for tipo, feicoes in projeto["feicoes"].items():
+            tabela, nome, tipo_gpkg = _TABELA_DO_TIPO[tipo]
+            camadas.append({"tabela": tabela, "nome": nome, "tipo": tipo_gpkg, "feicoes": feicoes, "qml": qml[tipo]})
+        caminho = os.path.join(pasta, nome_seguro_demo(pid) + ".gpkg")
+        gpkg.gravar_gpkg(caminho, camadas)
+        contagens = {"pontos": len(projeto["feicoes"].get("Point", [])),
+                     "linhas": len(projeto["feicoes"].get("LineString", [])),
+                     "areas": len(projeto["feicoes"].get("Polygon", []))}
+        servidor.adicionar_projeto({"id": pid, "nome": projeto["nome"], "atualizado_em": agora_iso,
+                                    "aparelho": "Galaxy A11", "sem_projeto": False, "contagens": contagens},
+                                   _ler_bytes(caminho))
+    return list(novos)
+
+
+def nome_seguro_demo(pid):
+    return "".join(c for c in str(pid) if c.isalnum() or c in "-_")[:64] or "novo"
