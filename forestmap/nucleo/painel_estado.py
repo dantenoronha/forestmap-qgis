@@ -126,6 +126,59 @@ def quando(iso, hoje):
     return formatar_data(iso)
 
 
+def texto_atualizado(iso, aparelho, hoje):
+    """0.1.14: "Atualizado 13/12/2026" e, SÓ se houver aparelho, " · Galaxy A11".
+    Data inválida -> "Data indisponível". PURA."""
+    if _partes(iso) is None:
+        return textos.CARTAO_SEM_DATA
+    texto = textos.CARTAO_ATUALIZADO.format(quando=quando(iso, hoje))
+    aparelho = (aparelho or "").strip()
+    return textos.CARTAO_COM_APARELHO.format(texto=texto, aparelho=aparelho) if aparelho else texto
+
+
+ICONE_DA_CONTAGEM = {"pontos": "ponto", "linhas": "linha", "areas": "area"}
+
+
+def itens_de_contagem(contagens):
+    """0.1.14: [(ícone ou None, "44 pontos")] só das contagens positivas, na ordem de
+    textos.CONTAGENS; pontos, linhas e áreas com ícone, o resto só texto. PURA."""
+    itens = []
+    for chave, um, varios in textos.CONTAGENS:
+        try:
+            n = int((contagens or {}).get(chave) or 0)
+        except (TypeError, ValueError):
+            n = 0
+        if n > 0:
+            itens.append((ICONE_DA_CONTAGEM.get(chave), "%d %s" % (n, um if n == 1 else varios)))
+    return itens
+
+
+LISTA_VAZIA = "vazia"
+LISTA_SEM_RESULTADO = "sem_resultado"
+LISTA_OK = "ok"
+
+
+def estado_da_lista(total, mostrados, busca):
+    """0.1.14: lista vazia (aviso de sempre) x busca sem resultado ("Nenhum projeto com
+    esse nome." + "Limpar busca"). PURA."""
+    if not total:
+        return LISTA_VAZIA
+    if not mostrados and (busca or "").strip():
+        return LISTA_SEM_RESULTADO
+    return LISTA_OK
+
+
+def iniciais(nome, email=""):
+    """0.1.14: as iniciais do botão da conta. "Dante Noronha" -> "DN" (primeira e
+    última palavra), um nome só -> uma letra, sem nome -> primeira letra do e-mail. PURA."""
+    palavras = [p for p in (nome or "").split() if p[:1].isalpha()]
+    if palavras:
+        letras = palavras[0][0] + (palavras[-1][0] if len(palavras) > 1 else "")
+        return letras.upper()
+    email = (email or "").strip()
+    return email[:1].upper() if email[:1].isalnum() else "?"
+
+
 def texto_contagens(contagens):
     partes = []
     for chave, um, varios in textos.CONTAGENS:
@@ -190,13 +243,16 @@ def marcacao_inicial(envio_ligado, resultado):
 
 # ---- 0.1.13 (decisão 46): quem aparece em "Enviar ao celular" ---------------------
 ID_SEM_PROJETO = "sem_projeto"
+# 0.1.14 N2: camada dentro do grupo de um "Novo projeto" tem a origem "novo:<chave>".
+PREFIXO_GRUPO_NOVO = "novo:"
 
 
 def camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada):
     """E1: camada aberta de um projeto que NÃO existe mais na conta (apagado no app).
     Só com a lista carregada do servidor (lista vazia por erro de rede não libera nada).
     "sem_projeto" existe sempre. PURA."""
-    if not projeto_da_camada or projeto_da_camada == ID_SEM_PROJETO or not lista_carregada:
+    if (not projeto_da_camada or projeto_da_camada == ID_SEM_PROJETO or not lista_carregada
+            or str(projeto_da_camada).startswith(PREFIXO_GRUPO_NOVO)):
         return False
     return projeto_da_camada not in set(ids_projetos_da_conta or ())
 

@@ -281,3 +281,29 @@ def test_0_1_14_iniciais_do_menu_da_conta():
     assert pe.iniciais(None, None) == "?"
     assert pe.iniciais("  érica   ávila ") == "ÉÁ"                      # acentos ficam
     assert pe.iniciais("Ícaro") == "Í"
+
+
+def test_0_1_14_data_do_cartao_com_e_sem_aparelho():
+    ta = pe.texto_atualizado
+    assert ta("2026-12-13", "Galaxy A11", HOJE) == "Atualizado 13/12/2026 · Galaxy A11"
+    assert ta("2026-12-13", None, HOJE) == "Atualizado 13/12/2026"          # nada de "· —"
+    assert ta("2026-12-13", "  ", HOJE) == "Atualizado 13/12/2026"
+    assert ta("2026-12-11T17:31:00", "", HOJE) == "Atualizado hoje 17:31"
+    assert ta("ontem", "Galaxy A11", HOJE) == "Data indisponível"
+    assert ta(None, None, HOJE) == "Data indisponível"
+
+
+def test_0_1_14_linha_de_contagens_com_icones():
+    itens = pe.itens_de_contagem({"pontos": 44, "linhas": 3, "areas": 1, "trilhas": 2, "arvores": 0})
+    assert itens == [("ponto", "44 pontos"), ("linha", "3 linhas"), (None, "2 trilhas"), ("area", "1 área")]
+    assert pe.itens_de_contagem({"pontos": 0, "areas": 0}) == []            # nunca "0 pontos"
+    assert pe.itens_de_contagem(None) == []
+    assert pe.itens_de_contagem({"pontos": "x", "parcelas": 1}) == [(None, "1 parcela")]
+
+
+def test_0_1_14_busca_sem_resultado_e_diferente_de_lista_vazia():
+    assert pe.estado_da_lista(0, 0, "") == pe.LISTA_VAZIA
+    assert pe.estado_da_lista(0, 0, "faz") == pe.LISTA_VAZIA                # sem projeto nenhum: o aviso de sempre
+    assert pe.estado_da_lista(4, 0, "zzz") == pe.LISTA_SEM_RESULTADO
+    assert pe.estado_da_lista(4, 4, "  ") == pe.LISTA_OK
+    assert pe.estado_da_lista(4, 1, "faz") == pe.LISTA_OK

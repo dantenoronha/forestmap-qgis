@@ -15,11 +15,11 @@ import sqlite3
 import sys
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
-from qgis.PyQt.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import (QColor, QCursor, QDesktopServices, QIcon, QPainter, QPainterPath, QPalette,
                              QPixmap)
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout,
-                                 QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea,
+                                 QInputDialog, QLabel, QLayout, QLineEdit, QMenu, QMessageBox, QPushButton, QScrollArea,
                                  QSizePolicy, QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget,
                                  QWidgetAction)
 
@@ -103,6 +103,93 @@ def _icone(tamanho):
     pintor.end()
     r.setPixmap(redondo)
     return r
+
+
+class _Fluxo(QLayout):
+    """0.1.14: itens que fluem para a linha de baixo quando falta largura (contagens,
+    botões do formulário): nada cortado e sem rolagem horizontal em 300 px."""
+
+    def __init__(self, pai=None, espaco_h=12, espaco_v=4, direita=False):
+        QLayout.__init__(self, pai)
+        self._itens = []
+        self._h, self._v, self._direita = espaco_h, espaco_v, direita
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._itens.append(item)
+
+    def count(self):
+        return len(self._itens)
+
+    def itemAt(self, i):
+        return self._itens[i] if 0 <= i < len(self._itens) else None
+
+    def takeAt(self, i):
+        return self._itens.pop(i) if 0 <= i < len(self._itens) else None
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, largura):
+        return self._arrumar(QRect(0, 0, largura, 0), True)
+
+    def setGeometry(self, retangulo):
+        QLayout.setGeometry(self, retangulo)
+        self._arrumar(retangulo, False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        tamanho = QSize(0, 0)
+        for item in self._itens:
+            tamanho = tamanho.expandedTo(item.minimumSize())
+        m = self.contentsMargins()
+        return QSize(tamanho.width() + m.left() + m.right(), tamanho.height() + m.top() + m.bottom())
+
+    def _arrumar(self, r, so_medir):
+        m = self.contentsMargins()
+        x0, limite = r.x() + m.left(), r.right() - m.right()
+        linhas, linha, x = [], [], x0
+        for item in self._itens:
+            dica = item.sizeHint()
+            if linha and x + dica.width() > limite + 1:
+                linhas.append(linha)
+                linha, x = [], x0
+            linha.append((item, dica))
+            x += dica.width() + self._h
+        if linha:
+            linhas.append(linha)
+        y = r.y() + m.top()
+        for i, linha in enumerate(linhas):
+            altura = max(d.height() for _it, d in linha)
+            usado = sum(d.width() for _it, d in linha) + self._h * (len(linha) - 1)
+            x = x0 + max(0, (limite - x0 + 1) - usado) if self._direita else x0
+            if not so_medir:
+                for item, dica in linha:
+                    item.setGeometry(QRect(QPoint(x, y + (altura - dica.height()) // 2), dica))
+                    x += dica.width() + self._h
+            y += altura + (self._v if i < len(linhas) - 1 else 0)
+        return y - r.y() + m.bottom()
+
+
+class _CaixaFluxo(QWidget):
+    """Contêiner do _Fluxo que ajusta a própria altura mínima pela largura (a lista
+    rolável do painel não pergunta a altura pela largura sozinha: sem isto os cartões
+    se sobrepõem quando as contagens quebram linha)."""
+
+    def __init__(self, espaco_h=12, espaco_v=4, direita=False):
+        QWidget.__init__(self)
+        self.fluxo = _Fluxo(self, espaco_h, espaco_v, direita)
+
+    def addWidget(self, w):
+        self.fluxo.addWidget(w)
+
+    def resizeEvent(self, evento):
+        QWidget.resizeEvent(self, evento)
+        altura = self.fluxo.heightForWidth(self.width())
+        if altura != self.minimumHeight():
+            self.setMinimumHeight(altura)
 
 
 def _botao_fechar(acao):
@@ -465,9 +552,16 @@ class PainelForestMap(QDockWidget):
 
     def _montar_aba_projetos(self):
         aba = QWidget()
+        aba.setObjectName("fmPagina")
         c = QVBoxLayout(aba)
+        c.setContentsMargins(12, 12, 12, 6)
+        c.setSpacing(8)
         self.busca = QLineEdit()
         self.busca.setPlaceholderText(textos.BUSCAR)
+        self.busca.setAccessibleName(textos.BUSCAR)
+        lupa = self._icone_svg("lupa.svg")
+        if not lupa.isNull():
+            self.busca.addAction(lupa, enum(QLineEdit, "ActionPosition", "LeadingPosition"))
         paleta = self.busca.palette()
         if hasattr(QPalette, "ColorRole") and hasattr(QPalette.ColorRole, "PlaceholderText"):
             paleta.setColor(QPalette.ColorRole.PlaceholderText, QColor(estilo.COR["suave"]))
@@ -476,9 +570,12 @@ class PainelForestMap(QDockWidget):
         self.busca.setPalette(paleta)
         self.busca.textChanged.connect(self._desenhar_cartoes)
         topo = QHBoxLayout()
+        topo.setSpacing(8)
         topo.addWidget(self.busca, 1)
-        # 0.1.11 F3: "Recarregar", fino, ao lado da busca.
-        topo.addWidget(_botao(textos.BOTAO_RECARREGAR, acao=self.atualizar_tela))
+        # 0.1.11 F3 / 0.1.14 R3: "Recarregar" ao lado da busca, agora botão de ícone com dica.
+        recarregar = _botao(textos.BOTAO_RECARREGAR, acao=self.atualizar_tela)
+        self._so_icone(recarregar, "recarregar.svg", textos.BOTAO_RECARREGAR)
+        topo.addWidget(recarregar)
         c.addLayout(topo)
         # 0.1.8: lista vazia = um aviso com X; fechado, só volta se a lista mudar.
         self.aviso_vazio = QFrame()
@@ -489,15 +586,31 @@ class PainelForestMap(QDockWidget):
         linha.addWidget(_botao_fechar(self._fechar_aviso_vazio), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
         self.aviso_vazio.setVisible(False)
         c.addWidget(self.aviso_vazio)
+        secao = QHBoxLayout()
+        secao.setContentsMargins(2, 2, 2, 0)
+        secao.addWidget(_rotulo(textos.SECAO_PROJETOS, "fmSecao", quebra=False))
+        secao.addStretch(1)
+        secao.addWidget(_rotulo(textos.SECAO_MAIS_RECENTES, "fmSecaoDireita", quebra=False))
+        c.addLayout(secao)
+        # 0.1.14: busca sem resultado é diferente de lista vazia.
+        self.sem_resultado = QWidget()
+        linha = QHBoxLayout(self.sem_resultado)
+        linha.setContentsMargins(2, 0, 2, 0)
+        linha.addWidget(_rotulo(textos.BUSCA_SEM_RESULTADO, "fmData"), 1)
+        linha.addWidget(_botao(textos.LIMPAR_BUSCA, "fmLinkForte", self.busca.clear))
+        self.sem_resultado.setVisible(False)
+        c.addWidget(self.sem_resultado)
         rolagem = QScrollArea()
         rolagem.setObjectName("fmRolagem")
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(enum(QFrame, "Shape", "NoFrame"))
+        rolagem.setHorizontalScrollBarPolicy(enum(Qt, "ScrollBarPolicy", "ScrollBarAlwaysOff"))
         self.rolagem_cartoes = rolagem
         dentro = QWidget()
         dentro.setObjectName("fmLista")
         self.lista_cartoes = QVBoxLayout(dentro)
         self.lista_cartoes.setContentsMargins(0, 0, 0, 0)
+        self.lista_cartoes.setSpacing(8)
         rolagem.setWidget(dentro)
         c.addWidget(rolagem, 1)
         # 0.1.11 M2: "Baixando mapa 1 de 3 (240 MB)…" (o painel continua usável)
@@ -506,6 +619,20 @@ class PainelForestMap(QDockWidget):
         c.addWidget(self.lbl_transferencia)
         c.addWidget(_rotulo(textos.RODAPE_PROJETOS, "fmRodape"))
         return aba
+
+    def _so_icone(self, botao, arquivo, dica):
+        """Botão só de ícone (34 x 34) com dica e nome para leitor de tela."""
+        icone = self._icone_svg(arquivo)
+        if icone.isNull():
+            return botao
+        botao.setText("")
+        botao.setIcon(icone)
+        botao.setIconSize(QSize(16, 16))
+        botao.setObjectName("fmIcone")
+        botao.setFixedSize(34, 34)
+        botao.setToolTip(dica)
+        botao.setAccessibleName(dica)
+        return botao
 
     def _montar_aba_enviar(self):
         aba = QWidget()
@@ -838,49 +965,86 @@ class PainelForestMap(QDockWidget):
         _limpar_layout(self.lista_cartoes)
         abertos = ponte.projetos_abertos()
         hoje = datetime.date.today()
-        for p in painel_estado.filtrar_projetos(self.projetos, self.busca.text()):
+        busca = self.busca.text()
+        mostrados = painel_estado.filtrar_projetos(self.projetos, busca)
+        for p in mostrados:
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
+        estado = painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca)
+        self.sem_resultado.setVisible(estado == painel_estado.LISTA_SEM_RESULTADO)
         self.lista_cartoes.addStretch(1)
         if manter_rolagem:
             QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))
 
     def _cartao(self, p, aberto, hoje):
+        """R3 (mockup A): pasta + nome; contagens com ícones finos; "Atualizado <data>";
+        aberto = fundo verde-claro, "✓ Aberto no QGIS" e "Atualizar" com contorno;
+        os outros com o botão cheio "Abrir no QGIS"."""
         quadro = QFrame()
         quadro.setObjectName("fmCartaoAberto" if aberto else "fmCartao")
         # 0.1.11 F2: a altura vem do conteúdo (os rótulos com quebra de linha):
         # o cartão nunca fica menor que o texto dele.
         quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
         c = QVBoxLayout(quadro)
-        c.setContentsMargins(10, 8, 10, 8)
+        c.setContentsMargins(12, 11, 12, 11)
+        c.setSpacing(6)
+        recuo = 23                  # o texto alinha depois do ícone da pasta
         linha = QHBoxLayout()
+        linha.setSpacing(7)
+        linha.addWidget(self._icone_rotulo("sem_projeto.svg" if p.get("sem_projeto") else "pasta.svg"), 0,
+                        enum(Qt, "AlignmentFlag", "AlignTop"))
         linha.addWidget(_rotulo(p.get("nome") or "", "fmNome"), 1)
         manifesto = self.copia.ler_manifesto(p["id"])
         if painel_estado.mudou(p, manifesto):
-            linha.addWidget(_rotulo(textos.CARTAO_MUDOU, "fmMudou", quebra=False))
+            linha.addWidget(_rotulo(textos.CARTAO_MUDOU, "fmMudou", quebra=False), 0,
+                            enum(Qt, "AlignmentFlag", "AlignTop"))
         c.addLayout(linha)
-        if p.get("sem_projeto"):
-            c.addWidget(_rotulo(textos.SEM_PROJETO_SUB, "fmSuave"))
-        else:
-            c.addWidget(_rotulo(textos.CARTAO_ATUALIZADO.format(
-                quando=painel_estado.quando(p.get("atualizado_em"), hoje), aparelho=p.get("aparelho") or "—"),
-                "fmSuave"))
-        c.addWidget(_rotulo(painel_estado.texto_contagens(p.get("contagens")), "fmSuave"))
+        itens = painel_estado.itens_de_contagem(p.get("contagens"))
+        if itens:                   # sem contagem positiva: nenhuma linha (nunca "0 pontos")
+            caixa = _CaixaFluxo(espaco_h=12, espaco_v=4)
+            caixa.fluxo.setContentsMargins(recuo, 0, 0, 0)
+            for icone, texto in itens:
+                caixa.addWidget(self._contagem(icone, texto))
+            c.addWidget(caixa)
         texto_mapas = mapas.texto_mapas(p.get("mapas"), p.get("mapas_bytes"))      # 0.1.11 M1
-        if texto_mapas:
-            c.addWidget(_rotulo(texto_mapas, "fmSuave"))
+        for texto in ([texto_mapas] if texto_mapas else []):
+            rotulo = _rotulo(texto, "fmContagem")
+            rotulo.setContentsMargins(recuo, 0, 0, 0)
+            c.addWidget(rotulo)
         for nome in self._sem_nuvem.get(p["id"], []) if aberto else []:
             linha_sem = _rotulo(textos.MAPA_SEM_NUVEM_LINHA.format(nome=nome, aviso=textos.MAPA_SEM_NUVEM))
             linha_sem.setProperty("estilo", painel_estado.ESTILO_AVISO)
             c.addWidget(linha_sem)
-        botoes = QHBoxLayout()
-        if aberto:
-            botoes.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmAberto", quebra=False), 1)
-            botoes.addWidget(_botao(textos.BOTAO_ATUALIZAR, acao=lambda _=False, pr=p: self.atualizar_projeto(pr)))
+        pe = QHBoxLayout()
+        pe.setContentsMargins(recuo, 2, 0, 0)
+        pe.setSpacing(8)
+        coluna = QVBoxLayout()
+        coluna.setSpacing(3)
+        if p.get("sem_projeto"):
+            coluna.addWidget(_rotulo(textos.SEM_PROJETO_SUB, "fmData"))
         else:
-            botoes.addWidget(_botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self.abrir_projeto(pr)))
-            botoes.addStretch(1)
-        c.addLayout(botoes)
+            coluna.addWidget(_rotulo(painel_estado.texto_atualizado(p.get("atualizado_em"), p.get("aparelho"), hoje),
+                                     "fmData"))
+        if aberto:
+            coluna.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmAberto", quebra=False))
+        pe.addLayout(coluna, 1)
+        if aberto:
+            botao = _botao(textos.BOTAO_ATUALIZAR, "fmContorno", lambda _=False, pr=p: self.atualizar_projeto(pr))
+        else:
+            botao = _botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self.abrir_projeto(pr))
+        pe.addWidget(botao, 0, enum(Qt, "AlignmentFlag", "AlignBottom"))
+        c.addLayout(pe)
         return quadro
+
+    def _contagem(self, icone, texto):
+        """ "44 pontos" com o ícone fino (ponto, linha, área); os outros tipos só texto."""
+        w = QWidget()
+        lin = QHBoxLayout(w)
+        lin.setContentsMargins(0, 0, 0, 0)
+        lin.setSpacing(4)
+        if icone:
+            lin.addWidget(self._icone_rotulo(icone + ".svg", 14))
+        lin.addWidget(_rotulo(texto, "fmContagem", quebra=False))
+        return w
 
     def abrir_projeto(self, p):
         """Baixa (se mudou) e abre. True só se a cópia de trabalho foi refeita."""
