@@ -410,6 +410,62 @@ def endereco_web(projeto):
     return URL_CONTA + "#projetos/" + quote(pid, safe="")
 
 
+# ---- 0.1.15 I4/J8: atalhos no QGIS (clique direito e arrastar) --------------------------
+def pode_enviar_ao_forestmap(vetorial, valida, projeto_da_camada, protegida, so_leitura=False):
+    """I4: a camada mostra "Enviar ao ForestMap"? Só camada vetorial DA PESSOA (sem
+    projeto do ForestMap de origem). Travada (trilha, inventário, evidência), de outro
+    projeto do ForestMap, raster ou só leitura = não. PURA."""
+    return bool(vetorial and valida and not projeto_da_camada and not protegida and not so_leitura)
+
+
+def destinos_do_atalho(projetos, grupos_novos=()):
+    """I4: o submenu: os projetos da conta (na ordem da lista) e os projetos novos ainda
+    não enviados, uma linha, "Sem projeto" e "Projeto novo…". PURA.
+    -> [(rótulo, destino)]; destino None = linha separadora; "novo" = Projeto novo…"""
+    saida = [(p.get("nome") or p.get("id"), {"projeto_id": p.get("id")}) for p in projetos or []
+             if not p.get("sem_projeto")]
+    saida += [(g.get("nome"), {"novo_projeto_nome": g.get("nome")}) for g in grupos_novos or []]
+    if saida:
+        saida.append(("", None))
+    saida.append((textos.DESTINO_SEM_PROJETO, {"sem_projeto": True}))
+    saida.append((textos.DESTINO_NOVO, "novo"))
+    return saida
+
+
+def marcacoes_do_preparo(chaves, chave_escolhida):
+    """I4: na aba Enviar preparada pelo atalho, SÓ a camada escolhida fica marcada; as
+    caixas desligadas (protegida, sem mudança) não são tocadas. PURA.
+    `chaves`: [(chave, pode_marcar)] -> {chave: marcada}"""
+    return dict((chave, chave == chave_escolhida) for chave, pode in chaves or [] if pode)
+
+
+def aplicar_preparo(alvo, destino, chave_escolhida):
+    """I4: o atalho só PREPARA a aba Enviar: escolhe o destino, mostra a aba e marca a
+    camada. Nunca envia (o envio é só no botão Enviar, com a confirmação de sempre).
+    `alvo` tem escolher_destino, mostrar_aba_enviar, chaves_marcaveis e marcar.
+    -> True se a camada ficou marcada (False = ela não tem o que enviar a este destino)."""
+    alvo.escolher_destino(destino)
+    alvo.mostrar_aba_enviar()
+    marcacoes = marcacoes_do_preparo(alvo.chaves_marcaveis(), chave_escolhida)
+    for chave, marcada in marcacoes.items():
+        alvo.marcar(chave, marcada)
+    return bool(marcacoes.get(chave_escolhida))
+
+
+_ID_NO_ARRASTO = re.compile(r"<layer-tree-layer\b[^>]*?\sid=\"([^\"]+)\"")
+TIPO_DO_ARRASTO = "application/qgis.layertreemodeldata"
+
+
+def ids_do_arrasto(texto):
+    """I4: os ids das camadas que vêm arrastadas do painel Camadas do QGIS (o XML do
+    arrasto da árvore). Grupo arrastado não conta (só camadas soltas). PURA."""
+    if isinstance(texto, bytes):
+        texto = texto.decode("utf-8", "replace")
+    if not texto or "<layer-tree-group" in texto:
+        return []
+    return _ID_NO_ARRASTO.findall(texto)
+
+
 def assinatura_da_lista(projetos):
     """O que identifica a lista de projetos (para o aviso de lista vazia)."""
     return "|".join(sorted(str(p.get("id") or "") for p in projetos))

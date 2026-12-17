@@ -483,3 +483,71 @@ def test_0_1_15_endereco_do_forestmap_web_com_e_sem_id():
 def test_0_1_15_aviso_de_mudancas_nao_enviadas_ao_salvar_copia():
     assert pe.titulo_salvar_copia("Fazenda", True) == "As mudanças ainda não enviadas não entram nesta cópia."
     assert pe.titulo_salvar_copia("Fazenda", False) == "Salvar cópia de Fazenda"
+
+
+# ---- 0.1.15 I4/J8: atalhos no QGIS --------------------------------------------------------
+def test_0_1_15_quem_mostra_enviar_ao_forestmap():
+    assert pe.pode_enviar_ao_forestmap(True, True, None, False)                # camada da pessoa
+    assert not pe.pode_enviar_ao_forestmap(True, True, "p1", False)            # de um projeto do ForestMap
+    assert not pe.pode_enviar_ao_forestmap(True, True, "sem_projeto", False)
+    assert not pe.pode_enviar_ao_forestmap(True, True, None, True)             # travada (trilha, inventário)
+    assert not pe.pode_enviar_ao_forestmap(False, True, None, False)           # raster
+    assert not pe.pode_enviar_ao_forestmap(True, False, None, False)           # camada quebrada
+    assert not pe.pode_enviar_ao_forestmap(True, True, None, False, so_leitura=True)
+
+
+def test_0_1_15_destinos_do_submenu():
+    projetos = [{"id": "a", "nome": "Faz. Camilotti"}, {"id": "s", "nome": "Sem projeto", "sem_projeto": True},
+                {"id": "b", "nome": "Lotes Alisson"}]
+    itens = pe.destinos_do_atalho(projetos, [{"nome": "Rascunho"}])
+    assert [r for r, _d in itens] == ["Faz. Camilotti", "Lotes Alisson", "Rascunho", "", "Sem projeto",
+                                      "Projeto novo…"]
+    assert [d for _r, d in itens] == [{"projeto_id": "a"}, {"projeto_id": "b"}, {"novo_projeto_nome": "Rascunho"},
+                                      None, {"sem_projeto": True}, "novo"]
+    # sem a lista carregada (painel ainda não aberto): só Sem projeto e Projeto novo…
+    assert pe.destinos_do_atalho([], []) == [("Sem projeto", {"sem_projeto": True}), ("Projeto novo…", "novo")]
+
+
+def test_0_1_15_preparar_a_aba_marca_so_a_camada_e_nunca_envia():
+    class Alvo(object):
+        def __init__(self, linhas):
+            self.linhas = dict(linhas)           # chave -> [pode, marcada]
+            self.chamadas = []
+
+        def escolher_destino(self, destino):
+            self.chamadas.append(("destino", destino))
+
+        def mostrar_aba_enviar(self):
+            self.chamadas.append(("aba", "enviar"))
+
+        def chaves_marcaveis(self):
+            return [(k, v[0]) for k, v in self.linhas.items()]
+
+        def marcar(self, chave, marcada):
+            self.chamadas.append(("marcar", chave, marcada))
+            self.linhas[chave][1] = marcada
+
+        def enviar(self):
+            raise AssertionError("o atalho nunca envia")
+
+    alvo = Alvo({"qgis:nova": [True, False], "qgis:outra": [True, True], "fm:p1:trilhas": [False, False]})
+    assert pe.aplicar_preparo(alvo, {"projeto_id": "p1"}, "qgis:nova") is True
+    assert alvo.chamadas[:2] == [("destino", {"projeto_id": "p1"}), ("aba", "enviar")]
+    assert alvo.linhas == {"qgis:nova": [True, True], "qgis:outra": [True, False], "fm:p1:trilhas": [False, False]}
+    assert not [c for c in alvo.chamadas if c[0] not in ("destino", "aba", "marcar")]
+    # camada sem nada a enviar para esse destino (caixa desligada): não marca, avisa
+    alvo = Alvo({"qgis:nova": [False, False]})
+    assert pe.aplicar_preparo(alvo, {"sem_projeto": True}, "qgis:nova") is False
+    assert pe.marcacoes_do_preparo([("a", True), ("b", False)], "b") == {"a": False}
+
+
+def test_0_1_15_ids_do_arrasto_da_arvore_do_qgis():
+    xml = ('<!DOCTYPE layer_tree_model_data><layer_tree_model_data>'
+           '<layer-tree-layer name="Nova camada" id="Nova_camada_1a2b" checked="Qt::Checked" expanded="1" '
+           'source="C:/x.gpkg|layername=x" providerKey="ogr"><customproperties/></layer-tree-layer>'
+           '</layer_tree_model_data>')
+    assert pe.ids_do_arrasto(xml) == ["Nova_camada_1a2b"]
+    assert pe.ids_do_arrasto(xml.encode("utf-8")) == ["Nova_camada_1a2b"]
+    grupo = xml.replace("<layer-tree-layer", '<layer-tree-group name="G"><layer-tree-layer', 1)
+    assert pe.ids_do_arrasto(grupo) == []                # grupo inteiro não
+    assert pe.ids_do_arrasto("") == [] and pe.ids_do_arrasto(None) == []

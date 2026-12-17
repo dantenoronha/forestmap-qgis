@@ -174,6 +174,12 @@ PASTA_ERRO = {
     "conferencia": "Um arquivo não foi copiado direito. Nada mudou: as cópias continuam onde estavam.",
 }
 
+# ---- 0.1.15 I4: atalhos no QGIS ----------------------------------------------------
+ENVIAR_AO_FORESTMAP = "Enviar ao ForestMap"
+PREPARADO = "\"{camada}\" está pronta na aba Enviar. Confira e toque em Enviar."
+PREPARADO_SEM_MUDANCA = "\"{camada}\" não tem mudanças para enviar a este projeto."
+SOLTE_AQUI = "Solte para preparar o envio a este projeto"
+
 # ---- 0.1.15 I3: filtros e ordem ----------------------------------------------------
 FILTRO_ROTULOS = (("todos", "Todos"), ("abertos", "Abertos"), ("mudancas", "Com mudanças"), ("mapas", "Com mapas"))
 FILTRO_COM_NUMERO = "{rotulo} {n}"

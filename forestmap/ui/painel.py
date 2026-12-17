@@ -196,13 +196,56 @@ class _RotuloDaCaixa(QLabel):
 
 
 class _Cartao(QFrame):
-    """0.1.15 I1: clicar no card (fora dos botões) abre/fecha a lista de camadas."""
+    """0.1.15 I1: clicar no card (fora dos botões) abre/fecha a lista de camadas.
+    I4: soltar ali uma camada arrastada do painel Camadas prepara o envio a este projeto."""
 
-    def __init__(self, ao_clicar=None):
+    def __init__(self, ao_clicar=None, ao_soltar=None, aceita=None):
         QFrame.__init__(self)
         self._ao_clicar = ao_clicar
+        self._ao_soltar = ao_soltar
+        self._aceita = aceita
         if ao_clicar is not None:
             self.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+        if ao_soltar is not None:
+            self.setAcceptDrops(True)
+
+    def _ids(self, evento):
+        dados = evento.mimeData()
+        if dados is None or not dados.hasFormat(painel_estado.TIPO_DO_ARRASTO):
+            return []
+        ids = painel_estado.ids_do_arrasto(bytes(dados.data(painel_estado.TIPO_DO_ARRASTO)))
+        return [i for i in ids if self._aceita is None or self._aceita(i)]
+
+    def _realce(self, ligado):
+        self.setProperty("soltar", "sim" if ligado else "")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def dragEnterEvent(self, evento):  # noqa: N802
+        if self._ids(evento):
+            evento.acceptProposedAction()
+            self._realce(True)
+        else:
+            evento.ignore()
+
+    def dragMoveEvent(self, evento):  # noqa: N802
+        if self._ids(evento):
+            evento.acceptProposedAction()
+        else:
+            evento.ignore()
+
+    def dragLeaveEvent(self, evento):  # noqa: N802
+        self._realce(False)
+        QFrame.dragLeaveEvent(self, evento)
+
+    def dropEvent(self, evento):  # noqa: N802
+        self._realce(False)
+        ids = self._ids(evento)
+        if not ids:
+            evento.ignore()
+            return
+        evento.acceptProposedAction()
+        QTimer.singleShot(0, lambda i=ids[0]: self._ao_soltar(i))      # nunca envia: só prepara
 
     def mousePressEvent(self, evento):  # noqa: N802
         if self._ao_clicar is not None and evento.button() == enum(Qt, "MouseButton", "LeftButton"):
@@ -296,6 +339,34 @@ class _Abas(QTabWidget):
         self.setTabBar(_BarraDeAbas())
 
 
+class _AlvoPreparo(object):
+    """O que painel_estado.aplicar_preparo usa do painel (e nada mais: não há como enviar)."""
+
+    def __init__(self, painel):
+        self._p = painel
+
+    def escolher_destino(self, destino):
+        if not self._p._escolher_destino(destino) and destino.get("novo_projeto_nome"):
+            self._p._destino_novo = destino["novo_projeto_nome"]
+            self._p._preencher_destinos()
+            self._p._escolher_destino(destino)
+
+    def mostrar_aba_enviar(self):
+        if self._p.abas.currentIndex() != 1:
+            self._p.abas.setCurrentIndex(1)       # _aba_mudou recalcula a lista
+        else:
+            self._p._calcular_envio()
+
+    def chaves_marcaveis(self):
+        saida = [(lin["chave"], lin["checkbox"].isEnabled()) for lin in self._p._linhas]
+        return saida + [(r["chave"], r["checkbox"].isEnabled()) for r in self._p._rasters]
+
+    def marcar(self, chave, marcada):
+        for item in list(self._p._linhas) + list(self._p._rasters):
+            if item["chave"] == chave and item["checkbox"].isEnabled():
+                item["checkbox"].setChecked(marcada)
+
+
 def _botao_fechar(acao):
     fechar = QToolButton()
     fechar.setText("\u00d7")
@@ -336,6 +407,8 @@ class PainelForestMap(QDockWidget):
         self._faixas_conta = []
         self._mudancas = None          # 0.1.15 J1: ids "com camada mudada" (só abertos; ao redesenhar)
         self._botoes_filtro = {}
+        self._camada_pendente = None   # 0.1.15 I4: "Projeto novo…" do atalho (espera o formulário)
+        self._preparo_pendente = None  # 0.1.15 I4: atalho usado antes de a tela principal aparecer
         self._expandidos = set()       # 0.1.15 I1: cards que mostram as camadas
         self._escolha = {}             # pid (fechado) -> {"camadas": [...], "marcadas": set()}
         self._caixas_visiveis = {}     # id da camada -> caixa do card (visível no QGIS)
@@ -1087,6 +1160,7 @@ class PainelForestMap(QDockWidget):
         self.campo_novo.setFocus()
 
     def _fechar_formulario_novo(self):
+        self._camada_pendente = None
         self.campo_novo.clear()
         self.aviso_novo.hide()
         self.form_novo.hide()
@@ -1107,12 +1181,15 @@ class PainelForestMap(QDockWidget):
         self.copia.gravar_envio(chave, novo_projeto.envio_ao_criar(self.copia.ler_envio(chave)))
         ponte.criar_grupo_novo(nome, chave)
         self._destino_novo = nome
+        pendente = self._camada_pendente           # 0.1.15 I4: veio do "Projeto novo…" do atalho
         self._fechar_formulario_novo()
         self._desenhar_cartoes()
         self._preencher_destinos()
         self._escolher_destino({"novo_projeto_nome": nome})
         self._log("projeto novo criado no QGIS (ainda não na conta)")
         self._mensagem(textos.NOVO_CRIADO.format(nome=nome), "Success")
+        if pendente:
+            self.preparar_envio(pendente, {"novo_projeto_nome": nome})
 
     def _grupos_novos(self):
         """N1: os grupos de projeto novo abertos que ainda não viraram projeto da conta,
@@ -1129,7 +1206,8 @@ class PainelForestMap(QDockWidget):
 
     def _quadro_grupo_novo(self, g):
         """N1: card do projeto novo no topo da lista: etiqueta, sem contagens, sem botão."""
-        quadro = QFrame()
+        quadro = _Cartao(ao_soltar=lambda cid, n=g["nome"]: self.preparar_envio(cid, {"novo_projeto_nome": n}),
+                         aceita=self._camada_aceita)
         quadro.setObjectName("fmCartao")
         quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
         c = QVBoxLayout(quadro)
@@ -1409,7 +1487,11 @@ class PainelForestMap(QDockWidget):
         if self.pilha.currentWidget() is not self.pg_config:
             self._mostrar_tela(painel_estado.TELA_PRINCIPAL)
         self.carregar_projetos()
-        if self.abas.currentIndex() == 1:
+        if self._preparo_pendente is not None:          # 0.1.15 I4
+            cid, destino = self._preparo_pendente
+            self._preparo_pendente = None
+            self.preparar_envio(cid, destino)
+        elif self.abas.currentIndex() == 1:
             self._calcular_envio()
 
     # ======================================================================
@@ -1659,9 +1741,12 @@ class PainelForestMap(QDockWidget):
         botões) mostra as camadas dentro dele; "Mostrar menos" fecha."""
         pid = p["id"]
         expandido = pid in self._expandidos and (aberto or pid in self._escolha)
-        quadro = _Cartao(lambda pr=p: self._alternar_camadas(pr))
+        destino = {"sem_projeto": True} if p.get("sem_projeto") else {"projeto_id": pid}
+        quadro = _Cartao(lambda pr=p: self._alternar_camadas(pr),
+                         ao_soltar=lambda cid, d=destino: self.preparar_envio(cid, d), aceita=self._camada_aceita)
         quadro.setObjectName("fmCartaoAberto" if aberto else "fmCartao")
         quadro.setProperty("projeto_id", pid)
+        quadro.setToolTip(textos.SOLTE_AQUI)
         # 0.1.11 F2: a altura vem do conteúdo (os rótulos com quebra de linha):
         # o cartão nunca fica menor que o texto dele.
         quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
@@ -2688,6 +2773,44 @@ class PainelForestMap(QDockWidget):
         self._enfileirar_rasters(rasters, projeto_destino, chave_destino)
         self._calcular_envio()
         self._desenhar_cartoes(recalcular=True)      # 0.1.15 J1: "Com mudanças" depois do envio
+
+    # ======================================================================
+    # 0.1.15 I4: atalhos (clique direito e arrastar) só PREPARAM o envio
+    # ======================================================================
+    def destinos_do_atalho(self):
+        grupos = [g for g in self._grupos_novos() if g["estado"] != novo_projeto.NA_CONTA]
+        projetos = self.projetos if self._lista_carregada else []
+        return painel_estado.destinos_do_atalho(projetos, grupos)
+
+    def _camada_aceita(self, id_da_camada):
+        from .atalhos import camada_pode
+        return camada_pode(QgsProject.instance().mapLayer(id_da_camada))
+
+    def preparar_envio(self, id_da_camada, destino):
+        """Abre a aba Enviar com a camada marcada e o "Vai para" no destino. NUNCA envia:
+        o envio só acontece no botão Enviar, com a confirmação de sempre.
+        `destino` None = "Projeto novo…" (abre o formulário da 0.1.14 e depois segue)."""
+        camada = QgsProject.instance().mapLayer(id_da_camada)
+        if not self._camada_aceita(id_da_camada):
+            return False
+        if self.tela is None or self.tela.nome != painel_estado.TELA_PRINCIPAL:
+            self._preparo_pendente = (id_da_camada, destino)     # segue quando a tela principal abrir
+            return False
+        if self.pilha.currentWidget() is not self.pg_principal:
+            self.pilha.setCurrentWidget(self.pg_principal)
+        if destino is None:
+            self.abas.setCurrentIndex(0)
+            self._abrir_formulario_novo()
+            self._camada_pendente = id_da_camada
+            return False
+        self._preencher_destinos()
+        marcada = painel_estado.aplicar_preparo(_AlvoPreparo(self), destino, ponte.chave_da_camada(camada))
+        nome = ponte.nome_limpo(camada)
+        if marcada:
+            self._mensagem(textos.PREPARADO.format(camada=nome))
+        else:
+            self._mostrar_aviso(textos.PREPARADO_SEM_MUDANCA.format(camada=nome))
+        return marcada
 
     def _enfileirar_rasters(self, rasters, projeto_destino, chave_destino):
         """0.1.11 M3: as imagens vão em segundo plano, uma por vez, depois das camadas."""

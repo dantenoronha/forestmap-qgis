@@ -24,6 +24,7 @@ class ForestMapPlugin(object):
         self.acao_painel = None
         self.acao_sobre = None
         self.painel = None
+        self.atalhos = None
 
     # ---- ciclo de vida exigido pelo QGIS ---------------------------------
     def initGui(self):  # noqa: N802
@@ -38,7 +39,18 @@ class ForestMapPlugin(object):
         self.acao_sobre.triggered.connect(self.mostrar_sobre)
         self.iface.addPluginToWebMenu(MENU, self.acao_sobre)
 
+        # 0.1.15 I4/J8: "Enviar ao ForestMap" no clique direito do painel Camadas.
+        from .ui.atalhos import Atalhos
+        self.atalhos = Atalhos(self.iface, self._destinos_do_atalho, self.preparar_envio)
+        try:
+            self.atalhos.ligar()
+        except Exception:   # versão sem o recurso: a opção só não aparece
+            self.atalhos = None
+
     def unload(self):
+        if self.atalhos is not None:
+            self.atalhos.desligar()
+            self.atalhos = None
         if self.painel is not None:
             self.painel.encerrar()
             self.iface.removeDockWidget(self.painel)
@@ -69,6 +81,21 @@ class ForestMapPlugin(object):
         else:
             self.painel.show()
             self.painel.raise_()
+
+    # ---- 0.1.15 I4: atalhos -------------------------------------------------------------
+    def _destinos_do_atalho(self):
+        from .nucleo import painel_estado
+        if self.painel is None:
+            return painel_estado.destinos_do_atalho([], [])
+        return self.painel.destinos_do_atalho()
+
+    def preparar_envio(self, id_da_camada, destino):
+        """Abre o painel (se preciso) e PREPARA a aba Enviar. Nunca envia."""
+        if self.painel is None:
+            self._criar_painel()
+        self.painel.show()
+        self.painel.raise_()
+        self.painel.preparar_envio(id_da_camada, destino)
 
     def _painel_visivel(self, visivel):
         if self.acao_painel is not None:
