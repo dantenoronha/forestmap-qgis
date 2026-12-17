@@ -4,7 +4,7 @@ qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 description=Open your ForestMap field projects in QGIS and send changes back to the phone.
 about=Connects QGIS to a ForestMap account (forestmapgeo.com.br). Open the projects synchronized by the ForestMap mobile app (points, lines, areas, GPS tracks, forest inventory plots and trees) with the app's symbology, and send back only the changes (create, edit, delete) made in editable layers. GPS tracks and forest inventory layers are read-only. The project's maps (GeoPDF, GeoTIFF, satellite and elevation images) open in QGIS as read-only layers, and an image placed in the project's group goes back to the phone; online basemaps are never sent or downloaded. The plugin is part of the ForestMap Professional plan (also during the Professional free trial). No password is typed in QGIS: the connection is authorized in the web browser and the access key is kept in the operating system's own vault (Windows Credential Manager, macOS Keychain or the Linux Secret Service), not in the QGIS authentication database. The plugin only talks to the ForestMap service (forestmapgeo.com.br and its file storage), and only after you connect.
-version=0.1.13
+version=0.1.14
 author=Dante Noronha de Mello Franco
 email=dcflorestalltda@gmail.com
 homepage=https://github.com/dantenoronha/forestmap-qgis
@@ -15,7 +15,8 @@ category=Web
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=0.1.13 - Send to phone: layers opened from another ForestMap project are no longer listed (they are already in the account, sending them would duplicate them); the destination now defaults to the open project that has changes
+changelog=0.1.14 - New panel look with the ForestMap identity; account menu; compact project cards; 'New project' creates the project group in QGIS (the project reaches the account on the first send); destination shown before the layers
+    0.1.13 - Send to phone: layers opened from another ForestMap project are no longer listed (they are already in the account, sending them would duplicate them); the destination now defaults to the open project that has changes
     0.1.12 - no functional change: code adjusted for the repository security scan (no secrets were involved); removed the obsolete supportsQt6 flag
     0.1.11 - project maps (GeoPDF, GeoTIFF, satellite, elevation) open in QGIS as read-only layers in a "Maps" group, downloaded in the background one at a time; an image (GeoTIFF/GeoPDF; other formats become GeoTIFF) placed in the project group is sent to the account and back to the phone; online basemaps are never sent; the project list refreshes by itself when the panel shows or QGIS regains focus, plus a Reload button; cards no longer squeezed; panel waits during short requests; small visual fixes
     0.1.10 - fix: QGIS no longer keeps retrying when the service denies access (could freeze QGIS); the plugin is part of the Professional plan (also during its free trial); the access key is kept in the operating system's vault; texts updated

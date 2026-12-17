@@ -240,3 +240,44 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     projeto.". E3: o grupo "Mapas" de outro projeto continua fora (só os rasters do
     grupo do destino aparecem). Regras em `painel_estado.camada_entra_no_envio`,
     `camada_orfa` e `destino_padrao`.
+47. **(0.1.14, dono 17/12/2026) Redesenho com a identidade do ForestMap + Novo projeto.**
+    R1: visual do mockup aprovado (`Mockup_Plugin_QGIS_Redesenho_Identidade.png/.html`):
+    faixa verde-floresta (#0F4C3A) no topo com o ícone e a marca "ForestMap" + "QGIS"
+    (#9FDCC0), pílula "Assinante" e botão redondo com as iniciais; superfície #F1F5F2,
+    cards de canto 12 px (aberto #EEF7F2 com borda #8FCDB0), botões e campos de canto
+    10 px, linhas de 1 px; o laranja do app (ação de campo) não entra. R2: nome e e-mail
+    saem do topo e vão para o menu da conta (nome, e-mail, "Este computador: X",
+    Desconectar); o rodapé continua. R3: "Meus projetos" com busca + Recarregar (ícone
+    com dica) + "+ Novo projeto"; cards compactos (pasta + nome, contagens com ícones
+    finos para pontos/linhas/áreas e texto para o resto, nunca "0 pontos"; "Atualizado
+    <data>" e o aparelho só quando existe; data inválida = "Data indisponível"); busca
+    sem resultado tem texto próprio + "Limpar busca". R4: aba Enviar com "VAI PARA" e o
+    combo ANTES da lista, cada camada em card com a situação em etiqueta, "Resumo do
+    envio" e o botão fixo embaixo; regra da 0.1.13 mantida. R5: "Novo projeto" abre um
+    formulário curto no topo; "Criar e abrir no QGIS" cria SÓ o grupo "ForestMap —
+    <nome>" vazio no QGIS e põe o "Vai para" nele; o projeto nasce na conta (e no
+    celular) no PRIMEIRO envio, pelo destino "projeto novo" de sempre (nome +
+    `novo_projeto_id` gerado uma vez). Nada muda no servidor.
+    Equipe (dono delegou): N1: o grupo leva `forestmap/novo_nome` e
+    `forestmap/novo_chave` (ficam no .qgz salvo; reconhecido ao reabrir); enquanto não
+    vira projeto, card no topo de "Meus projetos" com "Ainda não enviado" (ou "Enviado ·
+    aparece aqui quando a lista atualizar"), sem contagens e sem botão. N2: camada da
+    pessoa dentro do grupo novo pertence a ele (origem `novo:<chave>`) e só aparece na
+    aba Enviar com o destino nele; nunca é tratada como de projeto apagado (E1); o grupo
+    novo com camada mudada conta para o "Vai para" automático (D3). N3: nome
+    obrigatório, sem espaços nas pontas, até 80 caracteres, diferente dos projetos da
+    conta e dos grupos novos abertos (sem acento e sem caixa). N4: quando a lista da
+    conta traz o `novo_projeto_id`, o grupo vira projeto normal: o envio guardado do
+    destino novo é JUNTADO ao do projeto (nada sai em dobro), as camadas da pessoa vão
+    para a raiz (arquivo não tocado) e o projeto abre pelo "Abrir no QGIS" de sempre;
+    ainda não listado = o grupo fica e tenta no próximo Recarregar. Ao criar, restos de
+    um destino com o mesmo nome que nunca foi aceito recomeçam do zero. N5: a regra do
+    repositório oficial sobre arquivo de fonte (.ttf) não é explícita (dez/2026: a página
+    de publicação não diz nada sobre fontes ou binários; a de regras de publicação não
+    abriu) -> na dúvida, SEM fonte no pacote: a marca "ForestMap QGIS" vai como SVG com o
+    texto em curvas (desenhado uma vez a partir da Sora 600) e o resto na fonte do
+    sistema (Segoe UI no Windows). Nada baixado em tempo de uso; `BINARIOS_PERMITIDOS`
+    continua só com `icon.png`. N6: as curvas da marca vêm da Sora (licença OFL, que
+    permite usar o desenho das letras); nenhum arquivo de fonte vai no plugin GPL, então
+    não há OFL.txt a acompanhar. Ícones: SVG de texto (traço 1,5 px) gravados no perfil
+    do QGIS, como a marca e a seta de antes.

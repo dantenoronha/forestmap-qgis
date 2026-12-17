@@ -1,6 +1,12 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.12 PRONTA** (17/12/2026). A 0.1.11 foi BLOQUEADA pela varredura de
+Estado: **0.1.14 PRONTA** (17/12/2026): camadas de outro projeto fora da aba Enviar
+(0.1.13), visual novo com a identidade do ForestMap e "Novo projeto" (0.1.14). Zip:
+`Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.14.zip`; o **Cowork** sobe a 0.1.14 no lugar
+da 0.1.12 (a 0.1.12 e a 0.1.13 NÃO sobem). Antes, o dono roda o
+`checklist_plugin_0.1.14.txt` (QGIS real + celular).
+
+Histórico: 0.1.12 PRONTA (17/12/2026). A 0.1.11 foi BLOQUEADA pela varredura de
 segredos do repositório oficial (falso positivo no alfabeto do código de reserva);
 a 0.1.12 tira o texto literal e o `supportsQt6`, sem mudança de função. Zip:
 `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.12.zip`; o **Cowork** sobe no lugar da 0.1.11.
