@@ -335,14 +335,18 @@ MOTIVO_RECARREGAR = "recarregar"      # botão Recarregar
 MOTIVOS_DA_LISTA = (MOTIVO_VISIVEL, MOTIVO_ATIVO, MOTIVO_DEPOIS_ENVIO, MOTIVO_RECARREGAR)
 
 
-def deve_consultar(motivo, consultando, conectado, na_principal, painel_visivel):
+def deve_consultar(motivo, consultando, conectado, na_principal, painel_visivel, atualizar_sozinha=True):
     """Consultar /qgis/projetos (com a marca: 304 = nada mudou)? PURA.
     Só nos quatro eventos (nada de relógio), um pedido por vez, conectado e na tela
-    principal. Fora o Recarregar, só com o painel visível."""
+    principal. Fora o Recarregar, só com o painel visível.
+    0.1.15 I5: "Atualizar sozinha" desligado = o painel visível e o QGIS ativo não
+    consultam (o Recarregar e a consulta depois de um envio continuam)."""
     if consultando or not conectado or not na_principal:
         return False
     if motivo == MOTIVO_RECARREGAR:
         return True
+    if motivo in (MOTIVO_VISIVEL, MOTIVO_ATIVO) and not atualizar_sozinha:
+        return False
     if motivo in (MOTIVO_VISIVEL, MOTIVO_ATIVO, MOTIVO_DEPOIS_ENVIO):
         return bool(painel_visivel)
     return False

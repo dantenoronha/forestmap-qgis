@@ -80,3 +80,35 @@ def test_0_1_14_icones_sao_svg_de_texto_com_traco_fino(tmp_path):
             assert 'stroke-width="1.5"' in conteudo, nome
     marca = estilo.svg_marca_topo()
     assert estilo.COR["topo_qgis"] in marca and "<text" not in marca and "font" not in marca   # curvas, sem fonte
+
+
+# ---- 0.1.15 ---------------------------------------------------------------------------------
+def test_0_1_15_pilula_assinante_com_fundo_verde_claro_dentro_da_faixa(tmp_path):
+    """I6(b): a regra da faixa (texto branco, fundo transparente) pintava a pílula; a regra
+    da pílula agora é mais específica que a da faixa."""
+    texto = estilo.folha(str(tmp_path))
+    regra = re.search(r"QFrame#fmTopo QLabel#fmPilula \{([^}]*)\}", texto)
+    assert regra is not None
+    assert "background: %s" % estilo.COR["pilula_fundo"] in regra.group(1)
+    assert "color: %s" % estilo.COR["verde"] in regra.group(1)
+
+
+def test_0_1_15_icones_e_controles_novos(tmp_path):
+    import xml.dom.minidom
+    pasta = estilo.gravar_icones(str(tmp_path / "ic"))
+    for nome in ("ajustes.svg", "voltar.svg", "lupa_mais.svg", "olho.svg", "camadas.svg", "globo.svg", "baixar.svg",
+                 "fechar.svg", "tres_pontos.svg", "seta_verde.svg", "seta_suave.svg", "seta_cima_suave.svg",
+                 "interruptor_on.svg", "interruptor_off.svg", "opcao_on.svg", "opcao_off.svg"):
+        with open(os.path.join(pasta, nome)) as f:
+            xml.dom.minidom.parseString(f.read())
+    texto = estilo.folha(pasta)
+    for seletor in ("QToolButton#fmAjustes", "QCheckBox#fmInterruptor::indicator:checked", "QRadioButton::indicator",
+                    "QPushButton#fmFiltro:checked", "QToolButton#fmOrdem", "QToolButton#fmMenuCartao",
+                    "QToolButton#fmLupa", "QPushButton#fmLinkSuave", "QFrame#fmCabecalho"):
+        assert seletor in texto, seletor
+    assert "url(%s/interruptor_on.svg)" % pasta in texto
+    sem_icones = estilo.folha("")
+    assert "url(" not in sem_icones
+    # sem os ícones o interruptor continua legível (fundo verde quando ligado)
+    assert re.search(r"QCheckBox#fmInterruptor::indicator:checked \{[^}]*background: %s" % estilo.COR["verde"],
+                     sem_icones)

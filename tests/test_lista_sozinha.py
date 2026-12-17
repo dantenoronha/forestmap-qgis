@@ -52,6 +52,16 @@ def test_motivo_desconhecido_relogio_nunca():
     assert not pe.deve_consultar("relogio", False, True, True, True)
 
 
+def test_0_1_15_atualizar_sozinha_desligado():
+    """I5: desligado, o painel visível e o QGIS ativo não consultam; o Recarregar e a
+    consulta depois de um envio continuam."""
+    for motivo in (pe.MOTIVO_VISIVEL, pe.MOTIVO_ATIVO):
+        assert not pe.deve_consultar(motivo, False, True, True, True, atualizar_sozinha=False)
+        assert pe.deve_consultar(motivo, False, True, True, True, atualizar_sozinha=True)
+    assert pe.deve_consultar(pe.MOTIVO_RECARREGAR, False, True, True, True, atualizar_sozinha=False)
+    assert pe.deve_consultar(pe.MOTIVO_DEPOIS_ENVIO, False, True, True, True, atualizar_sozinha=False)
+
+
 # ---- marca + 304 (cliente com o servidor falso) -----------------------------------
 def test_nada_mudou_e_304_sem_corpo():
     srv, cli = _conectado()

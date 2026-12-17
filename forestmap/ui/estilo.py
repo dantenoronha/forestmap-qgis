@@ -35,6 +35,8 @@ COR = {
     "azul_fundo": "#E6F0FD", "azul_linha": "#9DBBE6", "azul_texto": "#1D5FB8",
     "cinza_fundo": "#EEF1F0", "cinza_texto": "#4A5852", "aviso_fundo": "#FFF4DC", "aviso_linha": "#ECD08A",
     "aviso_texto": "#6E5100", "botao_desligado": "#66776F",
+    # 0.1.15: botão de ajustes na faixa (realce ao passar o mouse) e o interruptor desligado
+    "topo_realce": "#1E5E4B", "interruptor_fundo": "#C9D2CD",
 }
 
 # (onde aparece, cor do texto, cor do fundo) — todos precisam de 4,5:1 ou mais
@@ -55,6 +57,10 @@ PARES_TEXTO = [
     ("botão de contorno", "verde", "fundo"), ("botão neutro", "grafite", "fundo"),
     ("item escolhido no combo", "escuro", "verde_fundo"),
     ("aberto no QGIS (0.1.11)", "verde", "aberto"), ("título da seção", "suave", "superficie"),
+    # 0.1.15
+    ("filtro escolhido", "fundo", "verde"), ("filtro", "texto", "fundo"), ("ordem e links", "verde", "superficie"),
+    ("camada no card aberto", "texto", "aberto"), ("contagem da camada no card aberto", "suave", "aberto"),
+    ("Ver camadas / Mostrar menos", "suave", "fundo"), ("título das Configurações", "escuro", "fundo"),
 ]
 
 # (onde aparece, cor do controle, cor do fundo) — 3:1 ou mais (bordas de controles e foco)
@@ -62,6 +68,9 @@ PARES_CONTROLE = [
     ("borda da busca, combo e caixa", "borda", "fundo"), ("foco", "verde", "fundo"),
     ("contorno do botão", "verde", "fundo"), ("botão principal na superfície", "verde", "superficie"),
     ("ícones das contagens", "suave", "fundo"), ("iniciais na faixa", "avatar_fundo", "topo"),
+    # 0.1.15
+    ("interruptor ligado", "verde", "fundo"), ("borda do filtro", "borda", "fundo"),
+    ("ícone de ajustes na faixa", "topo_suave", "topo"), ("lupa do card aberto", "verde", "aberto"),
 ]
 
 
@@ -94,6 +103,22 @@ _TRACOS = {
     "check": '<path d="M3 8.5l3.2 3L13 4.5"/>',
     "seta": '<path d="M4 6l4 4 4-4"/>',
     "cadeado": '<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
+    # 0.1.15 (mockup Interativo)
+    "ajustes": ('<path d="M2 4h6.1M11.3 4H14M2 8h2.1M7.3 8H14M2 12h7.1M12.3 12H14"/>'
+                '<circle cx="9.7" cy="4" r="1.6"/><circle cx="5.7" cy="8" r="1.6"/>'
+                '<circle cx="10.7" cy="12" r="1.6"/>'),
+    "voltar": '<path d="M10 3L5 8l5 5"/>',
+    "lupa_mais": '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6M7 5v4M5 7h4"/>',
+    "olho": ('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/>'
+             '<circle cx="8" cy="8" r="2"/>'),
+    "camadas": ('<path d="M8 2L1.8 5.2 8 8.4l6.2-3.2z"/><path d="M1.8 8L8 11.2 14.2 8"/>'
+                '<path d="M1.8 10.8L8 14l6.2-3.2"/>'),
+    "globo": ('<circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.9 2.6 3.9 2.6 6.2S9.8 12.3 8 14.2'
+              'C6.2 12.3 5.4 10.3 5.4 8S6.2 3.7 8 1.8z"/>'),
+    "baixar": '<path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5"/><path d="M2.5 10.5v3h11v-3"/>',
+    "fechar": '<path d="M4 4l8 8M12 4l-8 8"/>',
+    "tres_pontos": '<path d="M8 3.5v.01M8 8v.01M8 12.5v.01" stroke-width="2.4"/>',
+    "seta_cima": '<path d="M4 10l4-4 4 4"/>',
 }
 # nome do arquivo -> (traço, cor)
 _VARIANTES = {
@@ -103,6 +128,13 @@ _VARIANTES = {
     "mais.svg": ("mais", VERDE), "ponto.svg": ("ponto", COR["suave"]), "linha.svg": ("linha", COR["suave"]),
     "area.svg": ("area", COR["suave"]), "envio.svg": ("envio", COR["fundo"]), "check.svg": ("check", VERDE),
     "cadeado.svg": ("cadeado", COR["suave"]), "seta_topo.svg": ("seta", COR["topo_suave"]),
+    # 0.1.15
+    "ajustes.svg": ("ajustes", COR["topo_suave"]), "voltar.svg": ("voltar", VERDE),
+    "lupa_mais.svg": ("lupa_mais", VERDE), "olho.svg": ("olho", VERDE), "camadas.svg": ("camadas", VERDE),
+    "globo.svg": ("globo", VERDE), "baixar.svg": ("baixar", VERDE), "fechar.svg": ("fechar", VERDE),
+    "recarregar_menu.svg": ("recarregar", VERDE), "tres_pontos.svg": ("tres_pontos", COR["grafite"]),
+    "seta_verde.svg": ("seta", VERDE), "seta_suave.svg": ("seta", COR["suave"]),
+    "seta_cima_suave.svg": ("seta_cima", COR["suave"]), "ponto_card.svg": ("ponto", COR["suave"]),
 }
 
 
@@ -119,6 +151,21 @@ SVG_MARCA = ('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" vie
 SVG_SETA = ('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">'
             '<path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="#0F4C3A" stroke-width="1.4" '
             'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+# 0.1.15 I5: o interruptor (liga/desliga) e a opção redonda da tela de Configurações.
+SVG_INTERRUPTOR_LIGADO = ('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="20" viewBox="0 0 34 20">'
+                          '<rect x="0" y="0" width="34" height="20" rx="10" fill="%s"/>'
+                          '<circle cx="24" cy="10" r="7" fill="%s"/></svg>' % (VERDE, COR["fundo"]))
+SVG_INTERRUPTOR_DESLIGADO = ('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="20" viewBox="0 0 34 20">'
+                             '<rect x="0.5" y="0.5" width="33" height="19" rx="9.5" fill="%s" stroke="%s"/>'
+                             '<circle cx="10" cy="10" r="7" fill="%s" stroke="%s"/></svg>'
+                             % (COR["interruptor_fundo"], COR["borda"], COR["fundo"], COR["borda"]))
+SVG_OPCAO_LIGADA = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+                    '<circle cx="8" cy="8" r="7.25" fill="%s" stroke="%s" stroke-width="1.5"/>'
+                    '<circle cx="8" cy="8" r="3.6" fill="%s"/></svg>' % (COR["fundo"], VERDE, VERDE))
+SVG_OPCAO_DESLIGADA = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+                       '<circle cx="8" cy="8" r="7.25" fill="%s" stroke="%s" stroke-width="1.5"/></svg>'
+                       % (COR["fundo"], COR["borda"]))
 
 # ---- a marca "ForestMap QGIS" (N5): texto em curvas, sem arquivo de fonte no pacote ------
 # Desenhada uma vez a partir da Sora 600 (licença OFL), 17 px; "QGIS" em verde claro.
@@ -210,6 +257,9 @@ QToolButton#fmConta { background: %(avatar_fundo)s; color: %(verde)s; border: 1p
 QToolButton#fmConta:focus { border: 2px solid %(topo_qgis)s; }
 QToolButton#fmConta::menu-indicator { image: none; width: 0; }
 QToolButton#fmContaSeta { border: none; background: transparent; }
+QToolButton#fmAjustes { border: 1px solid %(topo)s; background: transparent; border-radius: 13px; padding: 0; }
+QToolButton#fmAjustes:hover { background: %(topo_realce)s; border-color: %(topo_realce)s; }
+QToolButton#fmAjustes:focus { border: 2px solid %(topo_qgis)s; }
 QMenu { background: %(fundo)s; color: %(texto)s; border: 1px solid %(fio_card)s; padding: 4px 0; }
 QMenu::item { padding: 6px 16px; background: transparent; }
 QMenu::item:selected { background: %(verde_fundo)s; color: %(escuro)s; }
@@ -252,8 +302,9 @@ QLabel#fmContagem { color: %(grafite)s; font-size: 12px; }
 QLabel#fmData { color: %(suave)s; font-size: 12px; }
 QLabel#fmSuave, QLabel#fmRodape { color: %(suave)s; font-size: 11px; }
 QLabel#fmTextoForm { color: %(grafite)s; font-size: 12px; }
-QLabel#fmPilula { color: %(verde)s; border: none; border-radius: 9px;
-                  padding: 2px 8px; background: %(pilula_fundo)s; font-size: 11px; font-weight: 600; }
+QLabel#fmPilula, QFrame#fmTopo QLabel#fmPilula { color: %(verde)s; border: 1px solid %(pilula_fundo)s;
+                  border-radius: 8px; padding: 1px 8px; background: %(pilula_fundo)s; font-size: 11px;
+                  font-weight: 600; }
 QLabel#fmMudou { color: %(verde)s; background: %(verde_fundo)s; border-radius: 8px; padding: 1px 7px;
                  font-size: 10px; font-weight: 600; }
 QLabel#fmFaixa, QFrame#fmFaixa { background: %(faixa_fundo)s; border: 1px solid %(faixa_linha)s;
@@ -296,6 +347,47 @@ QPushButton#fmLinkForte { border: none; color: %(verde)s; background: transparen
                           font-size: 12px; font-weight: 600; }
 QPushButton#fmLink:hover, QPushButton#fmLinkForte:hover { background: transparent; text-decoration: underline; }
 QPushButton#fmLink:focus, QPushButton#fmLinkForte:focus { border: 1px solid %(verde)s; }
+QFrame#fmCabecalho { background: %(fundo)s; border: none; border-bottom: 1px solid %(fio_card)s; }
+QToolButton#fmVoltar { border: none; background: transparent; border-radius: 8px; padding: 2px; }
+QToolButton#fmVoltar:hover { background: %(aberto)s; }
+QToolButton#fmVoltar:focus { border: 1px solid %(verde)s; }
+QLabel#fmOpcaoTitulo { font-weight: 600; font-size: 13px; color: %(texto)s; }
+QLabel#fmCaminho { color: %(grafite)s; font-size: 12px; }
+QFrame#fmFio { background: %(fio_card)s; border: none; min-height: 1px; max-height: 1px; }
+QCheckBox#fmInterruptor { spacing: 0; }
+QCheckBox#fmInterruptor::indicator { width: 34px; height: 20px; border: none; border-radius: 10px;
+                                     background: %(interruptor_fundo)s; image: url(%(icones)s/interruptor_off.svg); }
+QCheckBox#fmInterruptor::indicator:checked { background: %(verde)s; border: none;
+                                             image: url(%(icones)s/interruptor_on.svg); }
+QCheckBox#fmInterruptor::indicator:focus { border: 2px solid %(claro)s; }
+QRadioButton { color: %(texto)s; background: transparent; spacing: 8px; font-size: 13px; font-weight: 600; }
+QRadioButton::indicator { width: 16px; height: 16px; border: 1px solid %(borda)s; border-radius: 8px;
+                          background: %(fundo)s; image: url(%(icones)s/opcao_off.svg); }
+QRadioButton::indicator:checked { border: 1px solid %(verde)s; image: url(%(icones)s/opcao_on.svg); }
+QRadioButton:focus { color: %(verde)s; }
+QPushButton#fmFiltro { background: %(fundo)s; color: %(texto)s; border: 1px solid %(borda)s; border-radius: 14px;
+                       padding: 4px 10px; font-size: 13px; font-weight: 400; }
+QPushButton#fmFiltro:checked { background: %(verde)s; color: %(fundo)s; border: 1px solid %(verde)s; font-weight: 600; }
+QPushButton#fmFiltro:hover { background: %(aberto)s; }
+QPushButton#fmFiltro:checked:hover { background: %(escuro)s; }
+QPushButton#fmFiltro:focus { border: 2px solid %(claro)s; }
+QToolButton#fmOrdem { border: none; background: transparent; color: %(verde)s; font-size: 12px; font-weight: 600;
+                      padding: 2px; }
+QToolButton#fmOrdem::menu-indicator { image: none; width: 0; }
+QToolButton#fmOrdem:focus { border: 1px solid %(verde)s; }
+QToolButton#fmMenuCartao, QToolButton#fmLupa { border: none; background: transparent; border-radius: 8px;
+                                               padding: 2px; }
+QToolButton#fmMenuCartao::menu-indicator { image: none; width: 0; }
+QToolButton#fmMenuCartao:hover, QToolButton#fmLupa:hover { background: %(superficie2)s; }
+QToolButton#fmMenuCartao:focus, QToolButton#fmLupa:focus { border: 1px solid %(verde)s; }
+QPushButton#fmLinkSuave { border: none; color: %(suave)s; background: transparent; padding: 2px; font-size: 12px;
+                          font-weight: 400; }
+QPushButton#fmLinkSuave:hover { background: transparent; color: %(verde)s; }
+QPushButton#fmLinkSuave:focus { border: 1px solid %(verde)s; }
+QLabel#fmCamada { color: %(texto)s; font-size: 13px; }
+QLabel#fmCamadaFora { color: %(suave)s; font-size: 13px; }
+QLabel#fmCamadaConta { color: %(suave)s; font-size: 12px; }
+QFrame#fmCartao[soltar="sim"], QFrame#fmCartaoAberto[soltar="sim"] { border: 2px dashed %(verde)s; }
 QLabel[estilo="ok"] { background: %(verde_fundo)s; color: %(verde)s; border-radius: 8px; padding: 2px 8px;
                       font-size: 12px; }
 QLabel[estilo="espera"] { background: %(azul_fundo)s; color: %(azul_texto)s; border-radius: 8px;
@@ -310,7 +402,9 @@ QLabel[estilo="nao"] { background: %(fundo)s; color: %(suave)s; border: 1px dash
 
 
 def _icones():
-    icones = {"marca.svg": SVG_MARCA, "seta.svg": SVG_SETA, "marca_topo.svg": svg_marca_topo()}
+    icones = {"marca.svg": SVG_MARCA, "seta.svg": SVG_SETA, "marca_topo.svg": svg_marca_topo(),
+              "interruptor_on.svg": SVG_INTERRUPTOR_LIGADO, "interruptor_off.svg": SVG_INTERRUPTOR_DESLIGADO,
+              "opcao_on.svg": SVG_OPCAO_LIGADA, "opcao_off.svg": SVG_OPCAO_DESLIGADA}
     for arquivo, (traco, cor) in _VARIANTES.items():
         icones[arquivo] = svg_icone(traco, cor)
     return icones
