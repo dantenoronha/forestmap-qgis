@@ -63,3 +63,33 @@ def cartao_do_grupo_novo(estado):
     if estado == ENVIADO:
         return textos.NOVO_ENVIADO, "espera"
     return None
+
+
+def foi_enviado(dados_envio):
+    """O servidor já aceitou algum envio deste destino novo?"""
+    return bool(((dados_envio or {}).get("registro") or {}).get("aceitos"))
+
+
+def envio_ao_criar(dados_envio):
+    """Ao criar o grupo: o que fica guardado para a chave "novo_<nome>". Restos de um
+    destino com o mesmo nome que NUNCA foi aceito (id proposto, camadas lembradas)
+    não valem para o grupo novo -> começa do zero. Já aceito: fica (mesmo projeto,
+    mesmo id, nada sai em dobro)."""
+    return dict(dados_envio or {}) if foi_enviado(dados_envio) else {}
+
+
+def juntar_envio(do_destino_novo, do_projeto):
+    """N4: o envio do destino novo passa a valer para o projeto da conta. O que o
+    projeto já tem fica; o que falta (camadas e lotes aceitos) vem do destino novo."""
+    novo, atual = dict(do_destino_novo or {}), dict(do_projeto or {})
+    camadas = dict(novo.get("camadas") or {})
+    camadas.update(atual.get("camadas") or {})
+    reg_novo, reg_atual = novo.get("registro") or {}, atual.get("registro") or {}
+    aceitos = dict(reg_novo.get("aceitos") or {})
+    aceitos.update(reg_atual.get("aceitos") or {})
+    pendentes = dict(reg_novo.get("pendentes") or {})
+    pendentes.update(reg_atual.get("pendentes") or {})
+    saida = dict(atual)
+    saida["camadas"] = camadas
+    saida["registro"] = {"pendentes": pendentes, "aceitos": aceitos}
+    return saida

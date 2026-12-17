@@ -67,3 +67,28 @@ def test_demonstracao_cria_o_projeto_na_conta_so_depois_de_aplicado(tmp_path):
     p = [x for x in srv.projetos if x["id"] == pid][0]
     assert p["nome"] == "Fazenda Nova" and p["contagens"]["pontos"] == 1 and srv.arquivos[pid]
     assert exemplo.criar_projetos_novos(srv, str(tmp_path)) == []          # uma vez só
+
+
+def test_criar_de_novo_com_o_mesmo_nome_comeca_do_zero_se_nunca_enviou():
+    """Visto no teste do QGIS: restos de um destino "novo_<nome>" que nunca foi aceito
+    (id proposto, camadas lembradas) não podem valer para o grupo criado agora."""
+    nunca = {"novo_projeto_id": "uuid-velho", "camadas": {"qgis:a": {}}, "registro": {"aceitos": {}}}
+    assert npj.envio_ao_criar(nunca) == {}
+    assert npj.envio_ao_criar(None) == {}
+    aceito = {"novo_projeto_id": "uuid-1", "registro": {"aceitos": {"L1": {"hora": "x"}}}}
+    assert npj.envio_ao_criar(aceito) == aceito                 # já enviado: mesmo projeto, mesmo id
+    assert npj.foi_enviado(aceito) and not npj.foi_enviado(nunca)
+
+
+def test_virar_projeto_junta_o_envio_sem_perder_nada():
+    """N4: o que foi enviado ao destino novo passa a valer para o projeto (nada sai em
+    dobro), mesmo que o projeto já tenha envio guardado; o do projeto prevalece."""
+    novo = {"novo_projeto_id": "uuid-1", "camadas": {"qgis:rascunho": {"x": 1}, "qgis:solta": {"x": 2}},
+            "registro": {"pendentes": {}, "aceitos": {"L1": {"hora": "h1"}}}}
+    projeto = {"camadas": {"fm:uuid-1:pontos": {"y": 1}, "qgis:solta": {"x": 9}},
+               "registro": {"pendentes": {}, "aceitos": {"L2": {"hora": "h2"}}}}
+    junto = npj.juntar_envio(novo, projeto)
+    assert junto["camadas"] == {"qgis:rascunho": {"x": 1}, "qgis:solta": {"x": 9}, "fm:uuid-1:pontos": {"y": 1}}
+    assert set(junto["registro"]["aceitos"]) == {"L1", "L2"}
+    assert npj.juntar_envio(novo, {})["camadas"] == novo["camadas"]
+    assert npj.juntar_envio({}, {}) == {"camadas": {}, "registro": {"pendentes": {}, "aceitos": {}}}

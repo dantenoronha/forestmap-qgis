@@ -699,7 +699,10 @@ class PainelForestMap(QDockWidget):
             self.aviso_novo.show()
             return
         nome = novo_projeto.limpar_nome(nome)
-        ponte.criar_grupo_novo(nome, novo_projeto.chave_destino_novo(nome))
+        chave = novo_projeto.chave_destino_novo(nome)
+        # restos de um destino com o mesmo nome que nunca foi aceito não valem aqui
+        self.copia.gravar_envio(chave, novo_projeto.envio_ao_criar(self.copia.ler_envio(chave)))
+        ponte.criar_grupo_novo(nome, chave)
         self._destino_novo = nome
         self._fechar_formulario_novo()
         self._desenhar_cartoes()
@@ -715,7 +718,7 @@ class PainelForestMap(QDockWidget):
         saida = []
         for g in ponte.achar_grupos_novos():
             dados = self.copia.ler_envio(g["chave"])
-            enviado = bool(((dados.get("registro") or {}).get("aceitos")))
+            enviado = novo_projeto.foi_enviado(dados)
             g = dict(g, novo_projeto_id=dados.get("novo_projeto_id"),
                      estado=novo_projeto.estado_do_grupo_novo(dados.get("novo_projeto_id"), enviado, ids))
             saida.append(g)
@@ -757,10 +760,8 @@ class PainelForestMap(QDockWidget):
             if g["estado"] != novo_projeto.NA_CONTA:
                 continue
             pid = g["novo_projeto_id"]
-            dados = self.copia.ler_envio(g["chave"])
-            if not self.copia.ler_envio(pid).get("camadas"):
-                self.copia.gravar_envio(pid, {"camadas": dados.get("camadas") or {},
-                                              "registro": dados.get("registro") or {}})
+            self.copia.gravar_envio(pid, novo_projeto.juntar_envio(self.copia.ler_envio(g["chave"]),
+                                                                   self.copia.ler_envio(pid)))
             ponte.desfazer_grupo_novo(g["chave"])
             if self._destino_novo == g["nome"]:
                 self._destino_novo = None
