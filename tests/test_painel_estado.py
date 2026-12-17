@@ -253,3 +253,21 @@ def test_demonstracao_lembra_o_servidor_depois_de_sincronizar_e_religar(tmp_path
     assert p2["atualizado_em"] == "2026-12-11T10:00:00"
     assert not pe.mudou(p2, local.ler_manifesto("demo-fazenda"))
     assert [x["id"] for x in srv2.projetos] == [x["id"] for x in srv1.projetos]
+
+
+def test_destino_padrao_pelas_mudancas():
+    """0.1.13 D3: "Vai para" sozinho = o projeto aberto que tem camada alterada;
+    nenhum ou mais de um com mudança -> o aberto mais recente (regra de antes)."""
+    ps = pe.ordenar_projetos([
+        {"id": "antigo", "atualizado_em": "2026-12-01T10:00"},
+        {"id": "recente", "atualizado_em": "2026-12-16T10:00"},
+        {"id": "fechado", "atualizado_em": "2026-12-17T10:00"},
+        {"id": "sem_projeto", "sem_projeto": True}])
+    d = pe.destino_padrao
+    assert d(ps, set(), []) is None                                         # nenhum aberto
+    assert d(ps, {"antigo"}, []) == "antigo"                                # 1 aberto
+    assert d(ps, {"antigo", "recente"}, []) == "recente"                    # 2 sem mudança: mais recente
+    assert d(ps, {"antigo", "recente"}, ["antigo"]) == "antigo"             # só o antigo mudou
+    assert d(ps, {"antigo", "recente"}, ["antigo", "recente"]) == "recente"  # os 2 mudaram: mais recente
+    assert d(ps, {"sem_projeto", "antigo"}, ["sem_projeto"]) == "sem_projeto"
+    assert d(ps, {"fora-da-lista"}, ["fora-da-lista"]) is None              # aberto que a conta não tem

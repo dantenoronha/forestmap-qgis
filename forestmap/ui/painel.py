@@ -823,14 +823,20 @@ class PainelForestMap(QDockWidget):
         self._desenhar_cartoes()
         return refeita
 
+    def _camadas_com_mudanca(self, pid, estados=None):
+        """As camadas vetoriais do projeto aberto que mudaram em relação à cópia-base
+        (a mesma comparação do envio). `estados` None = lidos do envio, sem gravar."""
+        if estados is None:
+            estados = self._ler_envio(pid)[0]
+        linhas = self._comparar_camadas(ponte.camadas_vetoriais_do_projeto(pid), pid, estados)
+        return [lin["camada"] for lin in linhas if lin["resultado"] is not None and lin["resultado"].tem_mudancas()]
+
     def atualizar_projeto(self, p):
         pid = p["id"]
         pendentes = [c.name() for c in ponte.com_edicao_pendente(pid)]
         destino_chave = pid
         estados, registro = self._ler_envio(destino_chave)
-        for linha in self._comparar_camadas(ponte.camadas_vetoriais_do_projeto(pid), pid, estados):
-            if linha["resultado"] is not None and linha["resultado"].tem_mudancas():
-                pendentes.append(linha["camada"].name())
+        pendentes += [c.name() for c in self._camadas_com_mudanca(pid, estados)]
         if pendentes:
             sim = enum(QMessageBox, "StandardButton", "Yes")
             nao = enum(QMessageBox, "StandardButton", "No")
@@ -1136,16 +1142,31 @@ class PainelForestMap(QDockWidget):
         self.combo_destino.addItem(textos.DESTINO_NOVO, None)
         padrao = atual
         if padrao is None:
-            abertos = ponte.projetos_abertos()
-            for p in self.projetos:
-                if p["id"] in abertos:
-                    padrao = {"sem_projeto": True} if p.get("sem_projeto") else {"projeto_id": p["id"]}
-                    break
+            # 0.1.13 D3: o projeto aberto que tem camada alterada (escolha manual nunca é trocada).
+            pid = painel_estado.destino_padrao(self.projetos, *self._abertos_e_com_mudanca())
+            if pid is not None:
+                sem = any(p.get("sem_projeto") for p in self.projetos if p.get("id") == pid)
+                padrao = {"sem_projeto": True} if sem else {"projeto_id": pid}
         for i in range(self.combo_destino.count()):
             if padrao is not None and self.combo_destino.itemData(i) == padrao:
                 self.combo_destino.setCurrentIndex(i)
                 break
         self.combo_destino.blockSignals(False)
+
+    def _abertos_e_com_mudanca(self):
+        """(abertos, abertos com mudança). Com um projeto aberto só, não compara à toa."""
+        ids = set(p.get("id") for p in self.projetos)
+        abertos = [pid for pid in ponte.projetos_abertos() if pid in ids]
+        if len(abertos) < 2:
+            return abertos, []
+        com_mudanca = []
+        for pid in abertos:
+            try:
+                if self.copia.base_valida(pid) and self._camadas_com_mudanca(pid):
+                    com_mudanca.append(pid)
+            except Exception as erro:   # nunca impede o painel de escolher o destino
+                self._log("destino padrao (%s): %s" % (pid, type(erro).__name__), "Warning")
+        return abertos, com_mudanca
 
     def _destino_escolhido(self, indice):
         if self.combo_destino.itemData(indice) is None:

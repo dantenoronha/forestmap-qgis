@@ -211,6 +211,18 @@ def camada_entra_no_envio(projeto_da_camada, projeto_destino, ids_projetos_da_co
     return camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada)
 
 
+def destino_padrao(projetos_ordenados, abertos, abertos_com_mudanca):
+    """D3: o "Vai para" escolhido sozinho (a pessoa ainda não escolheu). PURA.
+    Exatamente UM projeto aberto com camada alterada -> esse; senão (nenhum ou mais
+    de um) o primeiro aberto da lista ordenada (o mais recente). -> id ou None."""
+    abertos = set(abertos or ())
+    ids_abertos = [p.get("id") for p in projetos_ordenados if p.get("id") in abertos]
+    com_mudanca = [i for i in ids_abertos if i in set(abertos_com_mudanca or ())]
+    if len(com_mudanca) == 1:
+        return com_mudanca[0]
+    return ids_abertos[0] if ids_abertos else None
+
+
 def lotes_para_consultar(registro, limite=10):
     """Lotes cuja situação ainda pode mudar no servidor: "recebido" (o celular ainda
     não aplicou). Mais novos primeiro."""
