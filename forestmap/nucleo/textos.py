@@ -88,6 +88,8 @@ CARTAO_MUDOU = "mudou"
 CARTAO_ABERTO = "✓ Aberto no QGIS"
 BOTAO_ABRIR = "Abrir no QGIS"
 BOTAO_ATUALIZAR = "Atualizar"
+# 0.1.11 F3: recarrega a lista de projetos (ao lado da busca).
+BOTAO_RECARREGAR = "Recarregar"
 SEM_PROJETO_TITULO = "Sem projeto"
 SEM_PROJETO_SUB = "Itens soltos, fora de projeto"
 HOJE = "hoje {hora}"
@@ -111,6 +113,12 @@ ATUALIZAR_MESMO_ASSIM = "Atualizar mesmo assim?"
 
 # ---- Enviar ao celular -------------------------------------------------------
 ENVIAR_CAMADAS_ABERTAS = "Camadas abertas no QGIS:"
+# 0.1.11 F5: o botão da aba Enviar (antes "Atualizar") e a contagem ao lado da camada.
+BOTAO_CONFERIR_DE_NOVO = "Conferir de novo"
+CAMADA_COM_CONTAGEM = "{nome} · {contagem}"
+CONTAGEM_POR_GEOMETRIA = {"ponto": ("ponto", "pontos"), "linha": ("linha", "linhas"),
+                          "area": ("área", "áreas")}
+CONTAGEM_SEM_GEOMETRIA = ("item", "itens")
 SIT_NAO_ENVIADO = "Ainda não enviado · {resumo}"
 SIT_ENVIADO = "✓ Enviado · na sua conta · {hora}"
 SIT_ALTERADA = "Alterada depois do envio · {resumo}"
@@ -175,11 +183,15 @@ SOBRE_TEXTO = ("ForestMap para o QGIS, versão {versao}.\n\n"
                "Abre no QGIS os projetos do app ForestMap (pontos, linhas, áreas, trilhas, "
                "parcelas e árvores do inventário) e manda de volta só as mudanças das camadas "
                "editáveis. Trilhas e inventário chegam só para leitura.\n\n"
+               "Os mapas do projeto (GeoPDF, GeoTIFF, satélite e relevo) abrem no QGIS só para "
+               "leitura, e uma imagem posta no grupo do projeto volta ao celular. Mapa de fundo "
+               "online nunca vai nem vem.\n\n"
                "Faz parte do plano Profissional do ForestMap, também durante o teste grátis do "
                "Profissional.\n\n"
                "Nenhuma senha é digitada no QGIS: a chave de acesso fica no cofre do próprio "
-               "sistema (Windows, macOS ou Linux). O plugin só fala com forestmapgeo.com.br, e "
-               "só depois que você conecta.\n\n"
+               "sistema (Windows, macOS ou Linux). O plugin só fala com o serviço do ForestMap "
+               "(forestmapgeo.com.br e o armazenamento de arquivos dele), e só depois que você "
+               "conecta.\n\n"
                "Copyright (C) 2026 Dante Noronha de Mello Franco.\n"
                "Licença GPL versão 2 ou posterior.")
 DEMO_LIGADO = "Modo demonstração LIGADO (servidor falso, dados fictícios)."

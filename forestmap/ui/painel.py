@@ -6,6 +6,7 @@ Telas: A (primeira vez), aguardando o navegador, C (sem assinatura) e a
 principal com as abas "Meus projetos" e "Enviar ao celular" (com a faixa E
 quando a assinatura terminou). Toda decisão de acesso vem do servidor (D1).
 """
+import contextlib
 import datetime
 import os
 import platform
@@ -14,10 +15,10 @@ import sys
 
 from qgis.core import Qgis, QgsApplication, QgsMessageLog
 from qgis.PyQt.QtCore import QSettings, Qt, QTimer, QUrl
-from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
-from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout, QInputDialog,
-                                 QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
-                                 QTabWidget, QToolButton, QVBoxLayout, QWidget)
+from qgis.PyQt.QtGui import QColor, QCursor, QDesktopServices, QPainter, QPainterPath, QPalette, QPixmap
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFrame, QHBoxLayout,
+                                 QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,
+                                 QSizePolicy, QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from ..nucleo import cofre_sistema, exemplo, gpkg, painel_estado, pkce, textos
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
@@ -75,11 +76,33 @@ def _limpar_layout(layout):
 
 
 def _icone(tamanho):
+    """0.1.11 F5: o ícone com cantos arredondados (~6 px no grande), como no mockup."""
     r = QLabel()
     pix = QPixmap(os.path.join(PASTA_PLUGIN, "icon.png"))
     suave = enum(Qt, "TransformationMode", "SmoothTransformation")
-    r.setPixmap(pix.scaled(tamanho, tamanho, enum(Qt, "AspectRatioMode", "KeepAspectRatio"), suave))
+    pix = pix.scaled(tamanho, tamanho, enum(Qt, "AspectRatioMode", "KeepAspectRatio"), suave)
+    redondo = QPixmap(pix.size())
+    redondo.fill(QColor(0, 0, 0, 0))
+    pintor = QPainter(redondo)
+    pintor.setRenderHint(enum(QPainter, "RenderHint", "Antialiasing"))
+    caminho = QPainterPath()
+    raio = 6.0 if tamanho >= 48 else 4.0
+    caminho.addRoundedRect(0.0, 0.0, float(pix.width()), float(pix.height()), raio, raio)
+    pintor.setClipPath(caminho)
+    pintor.drawPixmap(0, 0, pix)
+    pintor.end()
+    r.setPixmap(redondo)
     return r
+
+
+def _botao_fechar(acao):
+    fechar = QToolButton()
+    fechar.setText("\u00d7")
+    fechar.setToolTip(textos.FECHAR)
+    fechar.setAccessibleName(textos.FECHAR)
+    fechar.setAutoRaise(True)
+    fechar.clicked.connect(acao)
+    return fechar
 
 
 class PainelForestMap(QDockWidget):
@@ -97,6 +120,7 @@ class PainelForestMap(QDockWidget):
         self.projetos = []
         self._linhas = []
         self._destino_novo = None
+        self._ocupado_n = 0
         self._montar_servicos()
         self._montar_interface()
         QTimer.singleShot(0, self.atualizar_tela)
@@ -164,9 +188,17 @@ class PainelForestMap(QDockWidget):
         self.barra_demo = self._montar_barra_demo()
         self.barra_demo.setVisible(self.demo)
         caixa.addWidget(self.barra_demo)
+        # 0.1.11 F5: o aviso de erro tem um X para fechar.
+        self.aviso_quadro = QFrame()
+        self.aviso_quadro.setObjectName("fmAvisoQuadro")
+        linha_aviso = QHBoxLayout(self.aviso_quadro)
+        linha_aviso.setContentsMargins(6, 4, 2, 4)
         self.aviso = _rotulo("", "fmAviso")
-        self.aviso.hide()
-        caixa.addWidget(self.aviso)
+        linha_aviso.addWidget(self.aviso, 1)
+        linha_aviso.addWidget(_botao_fechar(lambda: self._mostrar_aviso("")), 0,
+                              enum(Qt, "AlignmentFlag", "AlignTop"))
+        self.aviso_quadro.hide()
+        caixa.addWidget(self.aviso_quadro)
 
         self.pilha = QStackedWidget()
         self.pg_a = self._montar_tela_a()
@@ -296,26 +328,25 @@ class PainelForestMap(QDockWidget):
             paleta.setColor(QPalette.PlaceholderText, QColor(estilo.COR["suave"]))
         self.busca.setPalette(paleta)
         self.busca.textChanged.connect(self._desenhar_cartoes)
-        c.addWidget(self.busca)
+        topo = QHBoxLayout()
+        topo.addWidget(self.busca, 1)
+        # 0.1.11 F3: "Recarregar", fino, ao lado da busca.
+        topo.addWidget(_botao(textos.BOTAO_RECARREGAR, acao=self.atualizar_tela))
+        c.addLayout(topo)
         # 0.1.8: lista vazia = um aviso com X; fechado, só volta se a lista mudar.
         self.aviso_vazio = QFrame()
         self.aviso_vazio.setObjectName("fmFaixa")
         linha = QHBoxLayout(self.aviso_vazio)
         linha.setContentsMargins(8, 6, 4, 6)
         linha.addWidget(_rotulo(textos.LISTA_VAZIA), 1)
-        fechar = QToolButton()
-        fechar.setText("\u00d7")
-        fechar.setToolTip(textos.FECHAR)
-        fechar.setAccessibleName(textos.FECHAR)
-        fechar.setAutoRaise(True)
-        fechar.clicked.connect(self._fechar_aviso_vazio)
-        linha.addWidget(fechar, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        linha.addWidget(_botao_fechar(self._fechar_aviso_vazio), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
         self.aviso_vazio.setVisible(False)
         c.addWidget(self.aviso_vazio)
         rolagem = QScrollArea()
         rolagem.setObjectName("fmRolagem")
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(enum(QFrame, "Shape", "NoFrame"))
+        self.rolagem_cartoes = rolagem
         dentro = QWidget()
         dentro.setObjectName("fmLista")
         self.lista_cartoes = QVBoxLayout(dentro)
@@ -330,7 +361,7 @@ class PainelForestMap(QDockWidget):
         c = QVBoxLayout(aba)
         topo = QHBoxLayout()
         topo.addWidget(_rotulo(textos.ENVIAR_CAMADAS_ABERTAS, quebra=False), 1)
-        topo.addWidget(_botao(textos.BOTAO_ATUALIZAR, acao=self._calcular_envio))
+        topo.addWidget(_botao(textos.BOTAO_CONFERIR_DE_NOVO, acao=self._calcular_envio))
         c.addLayout(topo)
         self.envio_desligado = _rotulo(textos.E_ENVIO_DESLIGADO, "fmFaixa")
         self.envio_desligado.hide()
@@ -371,7 +402,24 @@ class PainelForestMap(QDockWidget):
 
     def _mostrar_aviso(self, texto):
         self.aviso.setText(texto or "")
-        self.aviso.setVisible(bool(texto))
+        self.aviso_quadro.setVisible(bool(texto))
+
+    @contextlib.contextmanager
+    def _ocupado(self):
+        """0.1.11 F4: durante um pedido curto o painel fica desligado, com o cursor
+        de espera; liberado SEMPRE no fim (finally). Aninhado = conta (um só cursor).
+        A transferência de mapa (QgsTask) NÃO passa por aqui: não trava o painel."""
+        self._ocupado_n += 1
+        if self._ocupado_n == 1:
+            self.widget().setEnabled(False)
+            QApplication.setOverrideCursor(QCursor(enum(Qt, "CursorShape", "WaitCursor")))
+        try:
+            yield
+        finally:
+            self._ocupado_n -= 1
+            if self._ocupado_n == 0:
+                QApplication.restoreOverrideCursor()
+                self.widget().setEnabled(True)
 
     def _tratar_erro(self, erro, rota=None):
         """Erros do servidor viram tela ou aviso. Nunca mostra chave nem código.
@@ -442,7 +490,8 @@ class PainelForestMap(QDockWidget):
             self._mostrar_tela(painel_estado.TELA_A)
             return
         try:
-            self.conta = self.cliente.conta()
+            with self._ocupado():
+                self.conta = self.cliente.conta()
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro, painel_estado.ROTA_CONTA)
             if isinstance(erro, (SemConexao, SemAcesso)):
@@ -570,7 +619,8 @@ class PainelForestMap(QDockWidget):
     # ======================================================================
     def carregar_projetos(self):
         try:
-            self.projetos = painel_estado.ordenar_projetos(self.cliente.projetos())
+            with self._ocupado():
+                self.projetos = painel_estado.ordenar_projetos(self.cliente.projetos())
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             return
@@ -601,6 +651,9 @@ class PainelForestMap(QDockWidget):
     def _cartao(self, p, aberto, hoje):
         quadro = QFrame()
         quadro.setObjectName("fmCartaoAberto" if aberto else "fmCartao")
+        # 0.1.11 F2: a altura vem do conteúdo (os rótulos com quebra de linha):
+        # o cartão nunca fica menor que o texto dele.
+        quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
         c = QVBoxLayout(quadro)
         c.setContentsMargins(10, 8, 10, 8)
         linha = QHBoxLayout()
@@ -618,7 +671,7 @@ class PainelForestMap(QDockWidget):
         c.addWidget(_rotulo(painel_estado.texto_contagens(p.get("contagens")), "fmSuave"))
         botoes = QHBoxLayout()
         if aberto:
-            botoes.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmNome", quebra=False), 1)
+            botoes.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmAberto", quebra=False), 1)
             botoes.addWidget(_botao(textos.BOTAO_ATUALIZAR, acao=lambda _=False, pr=p: self.atualizar_projeto(pr)))
         else:
             botoes.addWidget(_botao(textos.BOTAO_ABRIR, "fmPrimario", lambda _=False, pr=p: self.abrir_projeto(pr)))
@@ -632,7 +685,8 @@ class PainelForestMap(QDockWidget):
         nome = p.get("nome") or pid
         try:
             hash_local = (self.copia.ler_manifesto(pid) or {}).get("hash") if self.copia.base_valida(pid) else None
-            dados, etag = self.cliente.baixar_gpkg(pid, hash_local)
+            with self._ocupado():
+                dados, etag = self.cliente.baixar_gpkg(pid, hash_local)
             if dados is not None:
                 self.copia.gravar_base(pid, dados, p.get("nome"), p.get("hash") or etag, _agora_iso())
         except (ErroRede, ErroServidor) as erro:
@@ -796,12 +850,13 @@ class PainelForestMap(QDockWidget):
 
     def _atualizar_situacao_lotes(self, registro):
         """Pergunta ao servidor como ficaram os lotes ainda abertos (até 10)."""
-        for id_lote in painel_estado.lotes_para_consultar(registro):
-            try:
-                s = self.cliente.situacao_lote(id_lote)
-            except (ErroRede, ErroServidor):
-                return
-            registro.aceitos[id_lote]["situacao"] = situacao_do_lote(s)
+        with self._ocupado():
+            for id_lote in painel_estado.lotes_para_consultar(registro):
+                try:
+                    s = self.cliente.situacao_lote(id_lote)
+                except (ErroRede, ErroServidor):
+                    return
+                registro.aceitos[id_lote]["situacao"] = situacao_do_lote(s)
 
     def _calcular_envio(self):
         _limpar_layout(self.lista_camadas)
@@ -823,7 +878,8 @@ class PainelForestMap(QDockWidget):
             quadro = QFrame()
             c = QVBoxLayout(quadro)
             c.setContentsMargins(0, 4, 0, 4)
-            nome = ponte.nome_limpo(linha["camada"])
+            n, tipo_geom = ponte.contagem_da_camada(linha["camada"])
+            nome = painel_estado.texto_camada_com_contagem(ponte.nome_limpo(linha["camada"]), n, tipo_geom)
             chk = QCheckBox(nome)
             pode, marcada = painel_estado.marcacao_inicial(
                 self.tela.envio_ligado, r, linha["camada"].customProperty(ponte.PROP_PROJETO), projeto_destino)
@@ -880,8 +936,9 @@ class PainelForestMap(QDockWidget):
         def comparar_tudo():
             return [lin["resultado"] for lin in self._comparar_camadas(camadas, projeto_destino, estados)]
 
-        resultado = enviar_mudancas(self.cliente, comparar_tudo, destino, self.computador, estados, registro,
-                                    _agora_local_iso)
+        with self._ocupado():
+            resultado = enviar_mudancas(self.cliente, comparar_tudo, destino, self.computador, estados, registro,
+                                        _agora_local_iso)
         self._gravar_envio(chave_destino, estados, registro)
         chaves = set(m["chave"] for m in marcadas)
         if resultado.completo:

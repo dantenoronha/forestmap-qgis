@@ -69,7 +69,7 @@ def test_sobre_fala_do_cofre_do_profissional_e_do_que_abre():
     assert "plano Profissional" in s and "teste grátis do Profissional" in s
     assert "cofre do próprio sistema" in s and "Nenhuma senha é digitada no QGIS" in s
     assert "pontos, linhas, áreas, trilhas, parcelas e árvores do inventário" in s
-    assert "só para leitura" in s and "só fala com forestmapgeo.com.br" in s and "depois que você conecta" in s
+    assert "só para leitura" in s and "forestmapgeo.com.br" in s and "depois que você" in s
     assert "{versao}" in s
 
 
@@ -86,9 +86,9 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://github.com/dantenoronha/forestmap-qgis"
-    assert m["changelog"].startswith("0.1.10 - fix: QGIS no longer keeps retrying")
-    for proibido in ("GeoTIFF", "satellite", "map image"):      # mapas só na 0.1.11
-        assert proibido not in about
+    assert "0.1.10 - fix: QGIS no longer keeps retrying" in m["changelog"]
+    # 0.1.11 F6: agora os mapas aparecem no texto público
+    assert "GeoTIFF" in about and "satellite" in about and "online basemaps are never" in about
 
 
 def test_readmes_sem_assinatura_ativa():

@@ -230,3 +230,12 @@ def situacao_camada(resultado, registro, chave, hoje, aguardando=False):
     if resultado.modo == "nova" and resultado.info.fm_layer_id is not None:
         return textos.SIT_SEM_IDENTIDADE, ESTILO_AVISO
     return textos.SIT_NAO_ENVIADO.format(resumo=texto_resumo), ESTILO_PENDENTE
+
+
+def texto_camada_com_contagem(nome, n, tipo_geometria):
+    """0.1.11 F5: "Talhões 2027 · 4 áreas" (plural de verdade). PURA.
+    [tipo_geometria] = "ponto" | "linha" | "area" | outro (itens); n None = só o nome."""
+    if n is None or n < 0:
+        return nome
+    um, varios = textos.CONTAGEM_POR_GEOMETRIA.get(tipo_geometria, textos.CONTAGEM_SEM_GEOMETRIA)
+    return textos.CAMADA_COM_CONTAGEM.format(nome=nome, contagem="%d %s" % (n, um if n == 1 else varios))

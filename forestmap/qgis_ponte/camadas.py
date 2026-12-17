@@ -120,6 +120,24 @@ def camadas_vetoriais():
     return saida
 
 
+def contagem_da_camada(camada):
+    """0.1.11 F5: (número de feições, "ponto" | "linha" | "area" | None) para o texto
+    "Talhões 2027 · 4 áreas". Sem contagem conhecida -> (None, None)."""
+    try:
+        n = int(camada.featureCount())
+    except (AttributeError, TypeError, ValueError):
+        return None, None
+    # O enum mudou de lugar (QgsWkbTypes no 3.x, Qgis.GeometryType no 4.x); o
+    # valor é o mesmo em todos: 0 ponto, 1 linha, 2 área.
+    tipo = camada.geometryType()
+    tipo = getattr(tipo, "value", tipo)
+    try:
+        tipo = int(tipo)
+    except (TypeError, ValueError):
+        tipo = None
+    return (n if n >= 0 else None), {0: "ponto", 1: "linha", 2: "area"}.get(tipo)
+
+
 def chave_da_camada(camada):
     """Identidade local estável: a tabela do ForestMap, ou o id da camada no projeto."""
     projeto_id = camada.customProperty(PROP_PROJETO)

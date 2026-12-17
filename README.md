@@ -4,10 +4,13 @@ Plugin do QGIS que liga o computador à conta ForestMap:
 
 - **Meus projetos** — abre no QGIS os projetos que o app ForestMap sincronizou
   (pontos, linhas, áreas, trilhas, parcelas e árvores do inventário), com as
-  cores do app.
+  cores do app. Os mapas do projeto (GeoPDF, GeoTIFF, imagens de satélite e
+  relevo) abrem no QGIS só para leitura.
 - **Enviar ao celular** — manda de volta só as mudanças (criar, alterar,
   apagar) das camadas editáveis. Trilhas gravadas e inventário chegam só para
-  leitura e nunca são enviados.
+  leitura e nunca são enviados. Uma imagem (GeoTIFF ou GeoPDF) posta no grupo
+  do projeto no QGIS vai para a conta e volta ao celular. Mapa de fundo online
+  nunca vai nem vem.
 
 O plugin faz parte do plano **Profissional** do ForestMap (também durante o
 teste grátis do Profissional).
@@ -15,8 +18,9 @@ teste grátis do Profissional).
 Nenhuma senha é digitada no QGIS: a conexão é liberada pelo site, no navegador,
 e a chave de acesso fica no **cofre do próprio sistema** (Gerenciador de
 Credenciais do Windows, Chaves do macOS ou chaveiro do Linux), não no banco de
-autenticação do QGIS. O plugin só fala com `forestmapgeo.com.br`, e só depois
-que a pessoa conecta.
+autenticação do QGIS. O plugin só fala com o serviço do ForestMap
+(`forestmapgeo.com.br` e o armazenamento de arquivos dele), e só depois que a
+pessoa conecta.
 
 Funciona no QGIS 3.0 ou mais novo, inclusive no QGIS 4.
 

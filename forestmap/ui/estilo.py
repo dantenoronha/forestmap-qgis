@@ -38,6 +38,7 @@ PARES_TEXTO = [
     ("pendente", "cinza_texto", "cinza_fundo"), ("aviso", "aviso_texto", "aviso_fundo"),
     ("botão principal", "fundo", "verde"), ("botão principal desligado", "fundo", "botao_desligado"),
     ("item escolhido no combo", "escuro", "verde_fundo"),
+    ("aberto no QGIS (0.1.11)", "verde", "cartao_aberto"),
 ]
 
 
@@ -102,8 +103,10 @@ QLabel#fmMudou { color: %(verde)s; background: %(verde_fundo)s; border-radius: 8
                  font-size: 10px; font-weight: 600; }
 QLabel#fmFaixa { background: %(faixa_fundo)s; border: 1px solid %(faixa_linha)s; border-radius: 6px; padding: 7px;
                  color: %(faixa_texto)s; }
-QLabel#fmAviso { background: %(erro_fundo)s; border: 1px solid %(erro_linha)s; border-radius: 6px; padding: 6px;
-                 color: %(erro_texto)s; }
+QFrame#fmAvisoQuadro { background: %(erro_fundo)s; border: 1px solid %(erro_linha)s; border-radius: 6px; }
+QLabel#fmAviso { background: transparent; border: none; padding: 2px; color: %(erro_texto)s; }
+QFrame#fmAvisoQuadro QToolButton { color: %(erro_texto)s; border: none; background: transparent; }
+QLabel#fmAberto { color: %(verde)s; font-size: 11px; font-weight: 600; }
 QLabel#fmDemo { background: %(azul_fundo)s; border: 1px solid %(azul_linha)s; border-radius: 6px; padding: 4px;
                 color: %(azul_texto)s; font-size: 10px; }
 QFrame#fmCartao { border: 1px solid %(linha_clara)s; border-radius: 7px; background: %(fundo)s; }
