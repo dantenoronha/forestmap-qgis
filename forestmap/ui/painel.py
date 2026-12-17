@@ -889,7 +889,7 @@ class PainelForestMap(QDockWidget):
         fora.addWidget(rolagem, 1)
 
         c.addWidget(_rotulo(textos.CONFIG_SECAO_ABRIR, "fmSecao", quebra=False))
-        cartao, col = self._cartao_config()
+        cartao, col = self._quadro_config()
         self.cfg_mapas = self._linha_interruptor(col, textos.CONFIG_MAPAS, textos.CONFIG_MAPAS_TEXTO,
                                                  configuracoes.TRAZER_MAPAS)
         col.addWidget(self._fio())
@@ -899,7 +899,7 @@ class PainelForestMap(QDockWidget):
 
         c.addSpacing(4)
         c.addWidget(_rotulo(textos.CONFIG_SECAO_ESTILO, "fmSecao", quebra=False))
-        cartao, col = self._cartao_config()
+        cartao, col = self._quadro_config()
         self.cfg_estilo_app = QRadioButton(textos.CONFIG_ESTILO_APP)
         self.cfg_estilo_qgis = QRadioButton(textos.CONFIG_ESTILO_QGIS)
         grupo = QButtonGroup(cartao)
@@ -916,14 +916,14 @@ class PainelForestMap(QDockWidget):
 
         c.addSpacing(4)
         c.addWidget(_rotulo(textos.CONFIG_SECAO_LISTA, "fmSecao", quebra=False))
-        cartao, col = self._cartao_config()
+        cartao, col = self._quadro_config()
         self.cfg_sozinha = self._linha_interruptor(col, textos.CONFIG_SOZINHA, textos.CONFIG_SOZINHA_TEXTO,
                                                    configuracoes.ATUALIZAR_SOZINHA)
         c.addWidget(cartao)
 
         c.addSpacing(4)
         c.addWidget(_rotulo(textos.CONFIG_SECAO_PASTA, "fmSecao"))
-        cartao, col = self._cartao_config()
+        cartao, col = self._quadro_config()
         self.cfg_pasta = _rotulo("", "fmCaminho")
         col.addWidget(self.cfg_pasta)
         botoes = _CaixaFluxo(espaco_h=8, espaco_v=6)
@@ -946,7 +946,7 @@ class PainelForestMap(QDockWidget):
         return pg
 
     @staticmethod
-    def _cartao_config():
+    def _quadro_config():
         cartao = QFrame()
         cartao.setObjectName("fmCartao")
         cartao.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
@@ -1727,6 +1727,20 @@ class PainelForestMap(QDockWidget):
             self._botoes_filtro[painel_estado.FILTRO_TODOS].setChecked(True)
             self._filtro_escolhido(painel_estado.FILTRO_TODOS)
 
+    def _mostrar_filtros(self, contagens, filtro):
+        """ "Todos 3", "Abertos 1"… (a busca nunca é tocada aqui)."""
+        rotulos = dict(textos.FILTRO_ROTULOS)
+        for chave, n in contagens.items():
+            self._botoes_filtro[chave].setText(textos.FILTRO_COM_NUMERO.format(rotulo=rotulos[chave], n=n))
+            self._botoes_filtro[chave].setChecked(chave == filtro)
+
+    def _mostrar_sem_resultado(self, estado):
+        """Busca sem resultado ("Limpar busca") x filtro vazio ("Ver todos")."""
+        sem_busca = estado == painel_estado.LISTA_FILTRO_VAZIO
+        self.lbl_sem_resultado.setText(textos.FILTRO_SEM_RESULTADO if sem_busca else textos.BUSCA_SEM_RESULTADO)
+        self.btn_sem_resultado.setText(textos.FILTRO_VER_TODOS if sem_busca else textos.LIMPAR_BUSCA)
+        self.sem_resultado.setVisible(estado in (painel_estado.LISTA_SEM_RESULTADO, painel_estado.LISTA_FILTRO_VAZIO))
+
     def _ids_com_camada_mudada(self, abertos):
         """J1: os projetos ABERTOS com camada alterada ainda não enviada (a comparação
         da 0.1.13). Só quando a lista é redesenhada de verdade (nunca em laço)."""
@@ -1757,10 +1771,7 @@ class PainelForestMap(QDockWidget):
         manifestos = dict((p.get("id"), self.copia.ler_manifesto(p.get("id"))) for p in self.projetos)
         mudancas = painel_estado.com_mudancas(self.projetos, abertos, self._mudancas, manifestos)
         filtro = self.config.ler(configuracoes.FILTRO)
-        for chave, n in painel_estado.contagens_por_filtro(self.projetos, abertos, mudancas).items():
-            rotulo = dict(textos.FILTRO_ROTULOS)[chave]
-            self._botoes_filtro[chave].setText(textos.FILTRO_COM_NUMERO.format(rotulo=rotulo, n=n))
-            self._botoes_filtro[chave].setChecked(chave == filtro)
+        self._mostrar_filtros(painel_estado.contagens_por_filtro(self.projetos, abertos, mudancas), filtro)
         hoje = datetime.date.today()
         busca = self.busca.text()
         mostrados = painel_estado.lista_mostrada(self.projetos, busca, filtro, self.config.ler(configuracoes.ORDEM),
@@ -1771,11 +1782,7 @@ class PainelForestMap(QDockWidget):
                     self.lista_cartoes.addWidget(self._quadro_grupo_novo(g))
         for p in mostrados:
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
-        estado = painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca, filtro)
-        sem_busca = estado == painel_estado.LISTA_FILTRO_VAZIO
-        self.lbl_sem_resultado.setText(textos.FILTRO_SEM_RESULTADO if sem_busca else textos.BUSCA_SEM_RESULTADO)
-        self.btn_sem_resultado.setText(textos.FILTRO_VER_TODOS if sem_busca else textos.LIMPAR_BUSCA)
-        self.sem_resultado.setVisible(estado in (painel_estado.LISTA_SEM_RESULTADO, painel_estado.LISTA_FILTRO_VAZIO))
+        self._mostrar_sem_resultado(painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca, filtro))
         self.lista_cartoes.addStretch(1)
         if manter_rolagem:
             QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))

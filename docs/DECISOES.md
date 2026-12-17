@@ -281,3 +281,75 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     permite usar o desenho das letras); nenhum arquivo de fonte vai no plugin GPL, então
     não há OFL.txt a acompanhar. Ícones: SVG de texto (traço 1,5 px) gravados no perfil
     do QGIS, como a marca e a seta de antes.
+48. **(0.1.15, dono 17/12/2026) Painel mais interativo.** Mockup aprovado
+    `Mockup_Plugin_QGIS_Interativo.png/.html` (painéis A, B, C e D) com o visual da 0.1.14.
+    I1: clicar no card (fora dos botões) ou em "Ver camadas" mostra as camadas do projeto
+    dentro do card; "Mostrar menos" fecha. Aberto: as camadas do projeto DENTRO do grupo
+    dele (fora do grupo não contam) com caixa = visível no QGIS nos dois sentidos (sinal
+    da árvore, sem laço), ícone do tipo, nome real, quantidade, lupa "Aproximar" e
+    cadeado "só leitura"; embaixo "Aproximar no projeto" (extensão somada, reprojetada
+    para o SRC do mapa) e "Atualizar"; tabela que a pessoa não abriu aparece desmarcada
+    ("não aberta · marque para abrir") e marcar abre só ela. Fechado: "Ver camadas" baixa o
+    .gpkg como sempre, lista as camadas todas marcadas e "Abrir as marcadas no QGIS" (as
+    não marcadas não entram no grupo; a cópia continua inteira; o envio compara só as
+    abertas, a que ficou de fora nunca vira "apagada"); Atualizar reabre as mesmas
+    camadas (todas abertas = todas, inclusive as novas da conta). I2: menu ⋮ em cada
+    projeto — aberto: Aproximar no projeto, Mostrar ou ocultar todas (todas visíveis =
+    oculta; senão mostra), Escolher camadas, Atualizar | Abrir no ForestMap Web, Salvar
+    cópia (.gpkg)… | Fechar do QGIS; fechado: Abrir no QGIS, Escolher camadas | Abrir no
+    ForestMap Web, Salvar cópia (.gpkg)…. I3: filtros Todos, Abertos, Com mudanças, Com
+    mapas com a quantidade (da lista inteira; a busca vale junto e não muda os números) e
+    a ordem "Mais recentes" / "Nome (A-Z)"; "Sem projeto" sempre por último; filtro sem
+    projeto = "Nenhum projeto neste filtro." + "Ver todos". I4: clique direito numa camada
+    vetorial da pessoa no painel Camadas -> "Enviar ao ForestMap" -> projetos da conta (e
+    projetos novos ainda não enviados) | "Sem projeto" | "Projeto novo…" (abre o
+    formulário da 0.1.14 e depois segue); arrastar a camada da árvore até o card de um
+    projeto faz o mesmo (grupo inteiro arrastado não conta). Os dois só PREPARAM a aba
+    Enviar: destino escolhido e SÓ essa camada marcada (as outras desmarcadas; caixas
+    desligadas não são tocadas); sem mudança para aquele destino = aviso em uma linha.
+    O envio continua só no botão Enviar, com a confirmação de sempre. Camada travada, de
+    outro projeto do ForestMap, raster ou só leitura não mostram a opção. I5:
+    Configurações pelo botão de ajustes na faixa (dica "Configurações"; "‹ Configurações"
+    volta): "Trazer os mapas do projeto", "Abrir todas as camadas" (desligado = "Abrir no
+    QGIS" mostra a lista do I1), "Estilo das camadas" (Cores do app / Estilo padrão do
+    QGIS), "Atualizar sozinha", "Pasta das cópias" com "Abrir pasta" e "Trocar…", e no pé
+    "ForestMap para QGIS <versão> · Ajuda" (Ajuda = página do plugin, a mesma do
+    `homepage` do metadata). Padrão de fábrica = o comportamento de antes. I6: o ícone da
+    aba fica colado ao nome (barra de abas própria; a forma da aba continua da folha de
+    estilo) e a pílula "Assinante" volta a ter o fundo verde-claro (a regra da faixa
+    pintava por cima). Painel de 300 a 530 px: em 300 px a pílula e depois a setinha da
+    conta saem sozinhas da faixa quando não cabem (o botão com as iniciais abre o mesmo
+    menu); o caminho da pasta quebra em qualquer barra.
+    Equipe (dono delegou): J1: "Com mudanças" = projeto aberto com camada alterada
+    ainda não enviada (a comparação da 0.1.13, só para os abertos, só quando a lista é
+    redesenhada de verdade: lista nova, abrir/atualizar, envio, clique no filtro — a busca
+    não recalcula) OU com a pílula "mudou". "Com mapas" = mapas > 0. Filtro e ordem ficam
+    guardados. J2: "Salvar cópia" grava a VERSÃO DA CONTA (a cópia-base; fechado baixa
+    antes se a conta mudou) num arquivo escolhido (.gpkg sempre), por temporário + hash;
+    nunca escreve na cópia-base nem na de trabalho; com mudança não enviada a janela
+    avisa em uma linha (título) e a mensagem final repete. J3: "Fechar do QGIS" usa
+    `ponte.fechar_projeto` (camada da pessoa no grupo vai para a raiz); com mudança não
+    enviada pergunta antes ("…Envie antes de fechar, ou elas se perdem quando o projeto
+    abrir de novo." + "Fechar mesmo assim?"). J4: o site tem endereço por projeto
+    (conferido em `lib/conta_web/rota_da_conta.dart`, só leitura):
+    `forestmapgeo.com.br/conta/#projetos/<id>`; "Sem projeto" = `#projetos/sem-projeto`;
+    sem id = `/conta/`. J5: "Estilo padrão do QGIS" = a simbologia guardada no .gpkg não é
+    carregada (nem o estilo padrão do plugin) e o QGIS usa a dele; a conferência S1 roda
+    antes do mesmo jeito; vale para os próximos projetos abertos (aviso em uma linha). J6:
+    "Trocar…" só com nenhum projeto do ForestMap aberto e nada baixando/enviando ("Feche os
+    projetos do ForestMap antes de trocar a pasta."); move as cópias dos projetos e os
+    mapas (projetos/ e mapas/ na pasta nova) arquivo por arquivo, cada um conferido
+    (tamanho + hash) ANTES de sair da antiga; falhou um = o que foi copiado sai da nova e
+    tudo fica na antiga; pasta nova precisa de espaço para tudo + 10%; recusa pasta
+    dentro (ou em volta) da atual e pasta que já tenha cópias do ForestMap. A demonstração
+    guarda a pasta numa chave própria. J7: tudo no QSettings sob `forestmap/config/`, por
+    computador; nada vai ao servidor. J8: o clique direito usa o sinal
+    `contextMenuAboutToShow` do painel Camadas (QGIS 3.6 ou mais novo); no 3.0 a 3.4,
+    `addCustomActionForLayerType` + `addCustomActionForLayer` em cada camada da pessoa;
+    sem nenhum dos dois a opção não aparece. Arrastar usa o formato
+    `application/qgis.layertreemodeldata` da árvore (existe desde o 3.0). O unload
+    desliga tudo (sinal e ação, nada órfão). Regras em `nucleo/configuracoes.py`,
+    `nucleo/pasta_copias.py`, `copia_base.salvar_copia` e `painel_estado` (lista_mostrada,
+    contagens_por_filtro, com_mudancas, linhas_de_camadas, tabelas_escolhidas,
+    tabelas_para_reabrir, somar_extensoes, itens_do_menu, endereco_web,
+    pode_enviar_ao_forestmap, destinos_do_atalho, aplicar_preparo, ids_do_arrasto).

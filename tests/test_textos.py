@@ -86,11 +86,15 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://github.com/dantenoronha/forestmap-qgis"
+    # 0.1.15: painel mais interativo
+    assert m["changelog"].startswith("0.1.15 - More interactive panel: project cards show their layers (choose "
+                                     "which to open, show/hide, zoom); project menu (zoom, close, save a copy, "
+                                     "open on the web); filters and sorting; settings; right-click 'Send to "
+                                     "ForestMap' and drag a layer onto a project; visual fixes")
     # 0.1.14: visual novo e "Novo projeto"
-    assert m["changelog"].startswith("0.1.14 - New panel look with the ForestMap identity; account menu; "
-                                     "compact project cards; 'New project' creates the project group in QGIS "
-                                     "(the project reaches the account on the first send); destination shown "
-                                     "before the layers")
+    assert ("\n    0.1.14 - New panel look with the ForestMap identity; account menu; compact project cards; "
+            "'New project' creates the project group in QGIS (the project reaches the account on the first "
+            "send); destination shown before the layers") in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.13: camadas de outro projeto fora da aba Enviar; destino pelas mudanças
     assert ("\n    0.1.13 - Send to phone: layers opened from another ForestMap project are no longer listed "
             "(they are already in the account, sending them would duplicate them); the destination now "
