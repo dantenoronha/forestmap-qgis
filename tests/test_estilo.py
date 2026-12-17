@@ -34,3 +34,49 @@ def test_folha_cobre_os_widgets_e_usa_so_cores_da_tabela(tmp_path):
     larguras = set(re.findall(r"border(?:-(?:top|bottom|left|right))?:\s*(\d+)px", texto))
     assert larguras <= {"1", "2"}                                            # linhas finas
     assert "url()" not in estilo.folha("")
+
+
+# ---- 0.1.14 (decisão 47): identidade do ForestMap ---------------------------------------
+def test_0_1_14_cores_da_identidade():
+    c = estilo.COR
+    assert (c["verde"], c["escuro"], c["claro"]) == ("#0F4C3A", "#0A3528", "#2BC48A")
+    assert (c["texto"], c["suave"], c["grafite"]) == ("#14201B", "#5A655E", "#2E3A33")
+    assert (c["superficie"], c["superficie2"], c["borda"], c["fio_card"]) == ("#F1F5F2", "#E6ECE7", "#879189",
+                                                                              "#D6DED9")
+    assert (c["aberto"], c["aberto_borda"], c["topo_qgis"]) == ("#EEF7F2", "#8FCDB0", "#9FDCC0")
+    assert "#F4661E" not in [v.upper() for v in c.values()]        # laranja = só ação de campo (app)
+
+
+def test_0_1_14_controles_tem_contraste_de_3_para_1():
+    baixos = [(onde, round(estilo.contraste(estilo.COR[a], estilo.COR[b]), 2))
+              for onde, a, b in estilo.PARES_CONTROLE if estilo.contraste(estilo.COR[a], estilo.COR[b]) < 3.0]
+    assert baixos == []
+    usados = set(k for _o, a, b in estilo.PARES_TEXTO + estilo.PARES_CONTROLE for k in (a, b))
+    assert usados <= set(estilo.COR)                                  # nenhuma chave faltando
+
+
+def test_0_1_14_folha_tem_os_componentes_novos_e_cantos(tmp_path):
+    texto = estilo.folha(str(tmp_path))
+    for seletor in ("QFrame#fmTopo", "QToolButton#fmConta", "QMenu", "QFrame#fmCartao", "QFrame#fmCartaoAberto",
+                    "QFrame#fmFormulario", "QFrame#fmResumo", "QPushButton#fmPrimario", "QPushButton#fmContorno",
+                    "QPushButton#fmNeutro", "QPushButton#fmIcone", "QPushButton#fmEnviar", "QLabel#fmSecao",
+                    "QFrame#fmRodapeBarra", ":focus"):
+        assert seletor in texto, seletor
+    assert re.search(r"QFrame#fmCartao \{[^}]*border-radius: 12px", texto)
+    assert re.search(r"QLineEdit, QComboBox \{[^}]*border-radius: 10px", texto)
+    assert re.search(r"QPushButton#fmPrimario \{[^}]*border-radius: 10px", texto)
+    assert re.search(r"QTabBar::tab:selected \{[^}]*border-bottom: 2px solid", texto)
+
+
+def test_0_1_14_icones_sao_svg_de_texto_com_traco_fino(tmp_path):
+    import xml.dom.minidom
+    pasta = estilo.gravar_icones(str(tmp_path / "ic"))
+    for nome in ("pasta.svg", "celular.svg", "lupa.svg", "recarregar.svg", "mais.svg", "ponto.svg", "linha.svg",
+                 "area.svg", "envio.svg", "check.svg", "cadeado.svg", "pasta_mais.svg", "marca_topo.svg"):
+        with open(os.path.join(pasta, nome)) as f:
+            conteudo = f.read()
+        xml.dom.minidom.parseString(conteudo)                          # SVG bem formado
+        if nome != "marca_topo.svg":
+            assert 'stroke-width="1.5"' in conteudo, nome
+    marca = estilo.svg_marca_topo()
+    assert estilo.COR["topo_qgis"] in marca and "<text" not in marca and "font" not in marca   # curvas, sem fonte
