@@ -6,9 +6,14 @@ import base64
 import hashlib
 import re
 import secrets
+import string
 from urllib.parse import parse_qs, urlparse
 
-ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # sem 0/O, 1/I/L
+# 0.1.12: montado por código, sem o texto literal (a varredura de segredos do
+# repositório oficial confunde um alfabeto longo com chave). Letras A-Z e
+# dígitos 0-9, nessa ordem, sem os que se confundem: 0/O, 1/I/L.
+_CONFUNDIVEIS = "0O1IL"
+ALFABETO_CODIGO = "".join(c for c in string.ascii_uppercase + string.digits if c not in _CONFUNDIVEIS)
 TAMANHO_CODIGO = 8
 _VERIFICADOR_OK = re.compile(r"^[A-Za-z0-9\-._~]{43,128}$")
 

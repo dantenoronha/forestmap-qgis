@@ -20,8 +20,8 @@ import time
 from urllib.parse import parse_qs, quote, urlparse
 
 from .cliente import ErroRede, PREFIXO, Resposta
+from .pkce import ALFABETO_CODIGO
 
-ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 URL_CONSENTIMENTO = "https://forestmapgeo.com.br/conta/?qgis=%s#qgis"
 TOLERANCIA_RENOVACAO = 60          # E4: resposta da renovação perdida (F01)
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
