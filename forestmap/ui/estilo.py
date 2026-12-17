@@ -261,7 +261,8 @@ QToolButton#fmAjustes { border: 1px solid %(topo)s; background: transparent; bor
 QToolButton#fmAjustes:hover { background: %(topo_realce)s; border-color: %(topo_realce)s; }
 QToolButton#fmAjustes:focus { border: 2px solid %(topo_qgis)s; }
 QMenu { background: %(fundo)s; color: %(texto)s; border: 1px solid %(fio_card)s; padding: 4px 0; }
-QMenu::item { padding: 6px 16px; background: transparent; }
+QMenu::item { padding: 6px 16px; background: transparent; color: %(texto)s; }
+QMenu::item:disabled { color: %(desligado)s; }
 QMenu::item:selected { background: %(verde_fundo)s; color: %(escuro)s; }
 QMenu::separator { height: 1px; background: %(fio_card)s; margin: 4px 8px; }
 QMenu QLabel#fmMenuNome { color: %(texto)s; font-weight: 600; font-size: 13px; padding: 2px 16px; }

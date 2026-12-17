@@ -339,6 +339,47 @@ class _Abas(QTabWidget):
         self.setTabBar(_BarraDeAbas())
 
 
+class _Faixa(QFrame):
+    """A faixa verde do topo. 0.1.15: em painel estreito (300 px) a pílula "Assinante" e
+    depois a setinha da conta saem sozinhas quando não cabem (o botão com as iniciais abre
+    o mesmo menu); nada é cortado e o painel não força rolagem lateral."""
+
+    def __init__(self):
+        QFrame.__init__(self)
+        self.setObjectName("fmTopo")
+        self.pilula = None
+        self.seta = None
+        self._pilula_ligada = False
+
+    def mostrar_pilula(self, ligada):
+        self._pilula_ligada = bool(ligada)
+        self._ajustar()
+
+    def resizeEvent(self, evento):  # noqa: N802
+        QFrame.resizeEvent(self, evento)
+        self._ajustar()
+
+    def _ajustar(self):
+        if self.seta is None:
+            return
+        lin = self.layout()
+        m = lin.contentsMargins()
+        opcionais = [w for w, ligado in ((self.pilula, self._pilula_ligada), (self.seta, True)) if ligado]
+        fixos = []
+        for i in range(lin.count()):
+            w = lin.itemAt(i).widget()
+            if w is not None and w not in (self.pilula, self.seta) and not w.isHidden():
+                fixos.append(w.sizeHint().width())
+        mostrar = list(opcionais)
+        while mostrar:
+            larguras = fixos + [w.sizeHint().width() for w in mostrar]
+            if self.width() >= sum(larguras) + lin.spacing() * (len(larguras) - 1) + m.left() + m.right():
+                break
+            mostrar.pop(0)          # sai primeiro a pílula, depois a setinha
+        for w in (self.pilula, self.seta):
+            w.setVisible(w in mostrar)
+
+
 class _AlvoPreparo(object):
     """O que painel_estado.aplicar_preparo usa do painel (e nada mais: não há como enviar)."""
 
@@ -613,11 +654,10 @@ class PainelForestMap(QDockWidget):
     def _faixa(self, com_conta, ajustes=False):
         """R1/R2: faixa verde com o ícone e a marca; com conta, a pílula "Assinante" e o
         botão redondo com as iniciais (menu: nome, e-mail, este computador, Desconectar)."""
-        topo = QFrame()
-        topo.setObjectName("fmTopo")
+        topo = _Faixa()
         lin = QHBoxLayout(topo)
-        lin.setContentsMargins(14, 12, 12, 12)
-        lin.setSpacing(10)
+        lin.setContentsMargins(12, 12, 10, 12)
+        lin.setSpacing(6)
         meio = enum(Qt, "AlignmentFlag", "AlignVCenter")
         lin.addWidget(_icone(30), 0, meio)
         lin.addWidget(self._marca(), 0, meio)
@@ -625,6 +665,9 @@ class PainelForestMap(QDockWidget):
         if not com_conta:
             return topo, None
         pilula = _rotulo(textos.PILULA_ASSINANTE, "fmPilula", quebra=False)
+        pilula.setMinimumWidth(1)          # a faixa decide se cabe (nunca força o painel a alargar)
+        topo.pilula = pilula
+        pilula.hide()
         lin.addWidget(pilula, 0, meio)
         if ajustes:     # 0.1.15 I5: o botão de ajustes abre as Configurações
             botao = QToolButton()
@@ -648,7 +691,7 @@ class PainelForestMap(QDockWidget):
         conta.setPopupMode(enum(QToolButton, "ToolButtonPopupMode", "InstantPopup"))
         menu = QMenu(conta)
         menu.setStyleSheet(self._folha)
-        partes = {"pilula": pilula, "botao": conta}
+        partes = {"pilula": pilula, "botao": conta, "faixa": topo}
         for chave, nome_obj in (("nome", "fmMenuNome"), ("email", "fmMenuSuave"), ("computador", "fmMenuSuave")):
             rotulo = _rotulo("", nome_obj, quebra=False)
             item = QWidgetAction(menu)
@@ -670,6 +713,8 @@ class PainelForestMap(QDockWidget):
         seta.setToolTip(textos.MENU_CONTA)
         seta.setAccessibleName(textos.MENU_CONTA)
         seta.clicked.connect(conta.showMenu)
+        seta.setMinimumWidth(1)
+        topo.seta = seta
         lin.addWidget(seta, 0, meio)
         self._faixas_conta.append(partes)
         return topo, partes
@@ -751,7 +796,7 @@ class PainelForestMap(QDockWidget):
         fora.setSpacing(0)
         topo, conta = self._faixa(True)
         self._faixas_conta.remove(conta)     # a tela C cuida do próprio topo (sem pílula)
-        conta["pilula"].hide()
+        conta["faixa"].mostrar_pilula(False)
         self.c_nome, self.c_email, self.c_conta = conta["nome"], conta["email"], conta["botao"]
         fora.addWidget(topo)
         c = QVBoxLayout()
@@ -948,7 +993,8 @@ class PainelForestMap(QDockWidget):
             radio.blockSignals(True)
             radio.setChecked(ligado)
             radio.blockSignals(False)
-        self.cfg_pasta.setText(self.copia.raiz)
+        # o caminho pode quebrar em qualquer barra (nunca alarga o painel)
+        self.cfg_pasta.setText(self.copia.raiz.replace("\\", "\\\u200b").replace("/", "/\u200b"))
         self.cfg_pasta.setToolTip(self.copia.raiz)
 
     def _abrir_configuracoes(self):
@@ -1480,7 +1526,7 @@ class PainelForestMap(QDockWidget):
             partes["nome"].setText(nome)
             partes["email"].setText(email)
             partes["botao"].setText(painel_estado.iniciais(nome, email))
-            partes["pilula"].setVisible(self.tela.assinante)
+            partes["faixa"].mostrar_pilula(self.tela.assinante)
         self.faixa_e.setText(self.tela.faixa or "")
         self.faixa_e.setVisible(bool(self.tela.faixa))
         self.envio_desligado.setVisible(not self.tela.envio_ligado)
