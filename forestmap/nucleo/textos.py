@@ -156,7 +156,7 @@ MAPAS_NO_CARTAO = "{n} {palavra} · {tamanho}"
 MAPA_BAIXANDO = "Baixando mapa {i} de {n} ({tamanho})…"
 MAPA_SEM_NUVEM = ("Este mapa ainda não está na nuvem. Abra o ForestMap no celular com internet "
                   "para enviá-lo.")
-MAPA_SEM_NUVEM_LINHA = "{nome}: este mapa ainda não está na nuvem."
+MAPA_SEM_NUVEM_LINHA = "{nome}: {aviso}"
 MAPA_FALTA_ESPACO = "Falta espaço no computador para este mapa (precisa de {tamanho})."
 MAPA_GRANDE_DEMAIS = "Arquivo com mais de 4 GB: não dá para enviar."
 MAPA_SERA_GEOTIFF = "Será enviado como GeoTIFF."

@@ -1,0 +1,228 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""0.1.11 M2/M3 — Mapas no QGIS: tarefa de segundo plano, rede, camadas raster.
+
+- TarefaFuncao: roda uma função do núcleo numa QgsTask (não trava o QGIS); o
+  resultado volta na linha principal (finished).
+- TransferenciaQgis: baixa (em pedaços, direto para o arquivo) e envia partes
+  pela rede do QGIS, DENTRO da tarefa (o gerenciador de rede do QGIS dá uma
+  instância por linha de execução). Só url https do armazenamento do ForestMap.
+- Camadas: grupo "Mapas" (só leitura) dentro do grupo do projeto, abaixo das
+  camadas vetoriais; os rasters de arquivo local do grupo do projeto para enviar.
+Só API que existe desde o QGIS 3.0 (QgsTask, QgsRasterLayer, QgsLayerTreeGroup).
+"""
+import os
+
+from qgis.core import QgsNetworkAccessManager, QgsProject, QgsRasterLayer, QgsTask
+from qgis.PyQt.QtCore import QByteArray, QEventLoop, QTimer, QUrl
+from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
+
+from ..nucleo import mapas, textos
+from ..nucleo.cliente import ErroRede
+from ..nucleo.transferencia import Cancelado
+from .camadas import PROP_PROJETO
+from .compat import enum, executar
+
+PROP_MAPA_SHA = "forestmap/mapa_sha"
+PROP_GRUPO_MAPAS = "forestmap/grupo_mapas"
+SEM_DADOS_SEG = 60          # baixar/enviar parado por 60 s sem um byte = desiste (rede caiu)
+
+
+# ---- tarefa de segundo plano -------------------------------------------------------------
+class TarefaFuncao(QgsTask):
+    """funcao(progresso, cancelado) roda fora da linha principal; ao_terminar(ok,
+    resultado, erro) roda na principal. Nada de Qt de tela dentro da função."""
+
+    def __init__(self, descricao, funcao, ao_terminar):
+        QgsTask.__init__(self, descricao, enum(QgsTask, "Flag", "CanCancel"))
+        self._funcao = funcao
+        self._ao_terminar = ao_terminar
+        self.resultado = None
+        self.erro = None
+
+    def run(self):
+        try:
+            self.resultado = self._funcao(self.setProgress, self.isCanceled)
+            return True
+        except Exception as erro:   # volta para a linha principal como resultado
+            self.erro = erro
+            return False
+
+    def finished(self, ok):
+        self._ao_terminar(bool(ok), self.resultado, self.erro)
+
+
+# ---- rede (dentro da tarefa) -----------------------------------------------------------------
+def _pedido(url):
+    if not mapas.url_de_arquivo_permitida(url):
+        raise ErroRede("endereço de arquivo recusado")
+    req = QNetworkRequest(QUrl(url))
+    try:
+        req.setAttribute(enum(QNetworkRequest, "Attribute", "RedirectPolicyAttribute"),
+                         enum(QNetworkRequest, "RedirectPolicy", "SameOriginRedirectPolicy"))
+    except AttributeError:   # pragma: no cover
+        pass
+    return req
+
+
+def _esperar(resposta, cancelado, ao_ler=None):
+    """Espera a resposta com um relógio de inatividade e o cancelar da tarefa."""
+    laco = QEventLoop()
+    parado = QTimer()
+    parado.setSingleShot(True)
+    olho = QTimer()
+    motivo = []
+
+    def sem_dados():
+        motivo.append("tempo")
+        resposta.abort()
+
+    def conferir_cancelar():
+        if cancelado is not None and cancelado():
+            motivo.append("cancelado")
+            resposta.abort()
+
+    def chegou():
+        parado.start(SEM_DADOS_SEG * 1000)
+        if ao_ler is not None:
+            ao_ler()
+
+    parado.timeout.connect(sem_dados)
+    olho.timeout.connect(conferir_cancelar)
+    resposta.finished.connect(laco.quit)
+    resposta.readyRead.connect(chegou)
+    if hasattr(resposta, "uploadProgress"):
+        resposta.uploadProgress.connect(lambda *_: parado.start(SEM_DADOS_SEG * 1000))
+    parado.start(SEM_DADOS_SEG * 1000)
+    olho.start(500)
+    if not resposta.isFinished():
+        executar(laco)
+    parado.stop()
+    olho.stop()
+    if "cancelado" in motivo:
+        raise Cancelado()
+    if "tempo" in motivo:
+        raise ErroRede("tempo esgotado")
+    codigo = resposta.attribute(enum(QNetworkRequest, "Attribute", "HttpStatusCodeAttribute"))
+    if codigo is None or resposta.error() != enum(QNetworkReply, "NetworkError", "NoError"):
+        raise ErroRede("falha de rede")
+    return int(codigo)
+
+
+class TransferenciaQgis(object):
+    def baixar(self, url, destino, progresso=None, cancelado=None):
+        gerente = QgsNetworkAccessManager.instance()
+        resposta = gerente.get(_pedido(url))
+        try:
+            with open(destino, "wb") as f:
+                def ler():
+                    f.write(bytes(resposta.readAll()))
+
+                def andou(recebido, tamanho):
+                    if progresso is not None and tamanho and tamanho > 0:
+                        progresso(100.0 * recebido / tamanho)
+
+                resposta.downloadProgress.connect(andou)
+                codigo = _esperar(resposta, cancelado, ler)
+                ler()
+            if codigo != 200:
+                raise ErroRede("o armazenamento respondeu %d" % codigo)
+        finally:
+            resposta.deleteLater()
+
+    def enviar_parte(self, url, dados):
+        gerente = QgsNetworkAccessManager.instance()
+        resposta = gerente.sendCustomRequest(_pedido(url), QByteArray(b"PUT"), QByteArray(dados))
+        try:
+            codigo = _esperar(resposta, None)
+            if codigo != 200:
+                raise ErroRede("o armazenamento respondeu %d" % codigo)
+            etag = bytes(resposta.rawHeader(QByteArray(b"ETag"))).decode("latin-1")
+            if not etag:
+                raise ErroRede("parte sem ETag")
+            return etag
+        finally:
+            resposta.deleteLater()
+
+
+# ---- converter (dentro da tarefa) ------------------------------------------------------------
+def converter_para_geotiff(origem, destino):
+    """Outro formato -> GeoTIFF DEFLATE com o sistema de coordenadas embutido."""
+    from osgeo import gdal   # vem com o QGIS
+    pasta = os.path.dirname(destino)
+    if pasta and not os.path.isdir(pasta):
+        os.makedirs(pasta)
+    criacao = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"]
+    opcoes = gdal.TranslateOptions(format="GTiff", creationOptions=criacao)
+    saida = gdal.Translate(destino + ".parcial.tif", origem, options=opcoes)
+    if saida is None:
+        raise ValueError("o GDAL não converteu a imagem")
+    saida = None   # fecha o arquivo antes de renomear
+    os.replace(destino + ".parcial.tif", destino)
+    return destino
+
+
+# ---- camadas -----------------------------------------------------------------------------------
+def grupo_do_projeto(projeto_id):
+    for grupo in QgsProject.instance().layerTreeRoot().findGroups():
+        if grupo.customProperty(PROP_PROJETO) == projeto_id:
+            return grupo
+    return None
+
+
+def _grupo_mapas(grupo_projeto, criar):
+    for filho in grupo_projeto.children():
+        if hasattr(filho, "findLayers") and filho.customProperty(PROP_GRUPO_MAPAS):
+            return filho
+    if not criar:
+        return None
+    novo = grupo_projeto.addGroup(textos.GRUPO_MAPAS)      # no fim = abaixo das vetoriais
+    novo.setCustomProperty(PROP_GRUPO_MAPAS, 1)
+    return novo
+
+
+def shas_dos_mapas_abertos(projeto_id):
+    grupo = grupo_do_projeto(projeto_id)
+    sub = _grupo_mapas(grupo, False) if grupo is not None else None
+    if sub is None:
+        return set()
+    return set(no.layer().customProperty(PROP_MAPA_SHA) for no in sub.findLayers() if no.layer() is not None)
+
+
+def adicionar_mapa(projeto_id, nome, caminho, sha):
+    """Põe o mapa no grupo "Mapas" do projeto, só leitura. False = o QGIS não abriu."""
+    grupo = grupo_do_projeto(projeto_id)
+    if grupo is None:
+        return False
+    if sha in shas_dos_mapas_abertos(projeto_id):
+        return True
+    camada = QgsRasterLayer(caminho, "%s %s" % (nome, textos.SO_LEITURA), "gdal")
+    if not camada.isValid():
+        return False
+    camada.setCustomProperty(PROP_PROJETO, projeto_id)
+    camada.setCustomProperty(PROP_MAPA_SHA, sha)
+    if hasattr(camada, "setReadOnly"):
+        camada.setReadOnly(True)
+    QgsProject.instance().addMapLayer(camada, False)
+    _grupo_mapas(grupo, True).addLayer(camada)
+    return True
+
+
+def rasters_do_grupo(projeto_id):
+    """Os rasters DENTRO do grupo do projeto (fora o grupo "Mapas" que veio do app):
+    [{camada, provedor, fonte, caminho, no_grupo, veio_do_app}]."""
+    grupo = grupo_do_projeto(projeto_id)
+    if grupo is None:
+        return []
+    do_app = shas_dos_mapas_abertos(projeto_id)
+    saida = []
+    for no in grupo.findLayers():
+        camada = no.layer()
+        if not isinstance(camada, QgsRasterLayer) or not camada.isValid():
+            continue
+        fonte = camada.source()
+        saida.append({"camada": camada, "provedor": camada.providerType(), "fonte": fonte,
+                      "caminho": mapas.caminho_da_fonte(fonte), "no_grupo": True,
+                      "veio_do_app": bool(camada.customProperty(PROP_MAPA_SHA))
+                      and camada.customProperty(PROP_MAPA_SHA) in do_app})
+    return saida

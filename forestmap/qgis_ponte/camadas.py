@@ -87,6 +87,11 @@ def camadas_do_projeto(projeto_id):
             if c.customProperty(PROP_PROJETO) == projeto_id]
 
 
+def camadas_vetoriais_do_projeto(projeto_id):
+    """0.1.11: só as vetoriais (o grupo "Mapas" tem rasters com o mesmo projeto)."""
+    return [c for c in camadas_do_projeto(projeto_id) if isinstance(c, QgsVectorLayer)]
+
+
 def com_edicao_pendente(projeto_id):
     return [c for c in camadas_do_projeto(projeto_id)
             if isinstance(c, QgsVectorLayer) and c.isEditable() and c.isModified()]
@@ -102,6 +107,12 @@ def fechar_projeto(projeto_id):
     raiz = projeto.layerTreeRoot()
     for grupo in list(raiz.findGroups()):
         if grupo.customProperty(PROP_PROJETO) == projeto_id:
+            # 0.1.11: camada da pessoa posta no grupo (ex.: imagem para enviar) não
+            # some ao atualizar: sai para a raiz antes de o grupo ser tirado.
+            for no in list(grupo.findLayers()):
+                camada = no.layer()
+                if camada is not None and not camada.customProperty(PROP_PROJETO):
+                    raiz.insertLayer(0, camada)
             raiz.removeChildNode(grupo)
 
 
