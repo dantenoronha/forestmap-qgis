@@ -173,6 +173,22 @@ class _Fluxo(QLayout):
         return y - r.y() + m.bottom()
 
 
+class _RotuloDaCaixa(QLabel):
+    """O nome da camada ao lado da caixa de marcar: clicar nele marca/desmarca."""
+
+    def __init__(self, texto, caixa):
+        QLabel.__init__(self, texto)
+        self._caixa = caixa
+        self.setObjectName("fmNomeCamada")
+        self.setWordWrap(True)
+        self.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+
+    def mouseReleaseEvent(self, evento):
+        if self._caixa.isEnabled():
+            self._caixa.toggle()
+        QLabel.mouseReleaseEvent(self, evento)
+
+
 class _CaixaFluxo(QWidget):
     """Contêiner do _Fluxo que ajusta a própria altura mínima pela largura (a lista
     rolável do painel não pergunta a altura pela largura sozinha: sem isto os cartões
@@ -180,6 +196,7 @@ class _CaixaFluxo(QWidget):
 
     def __init__(self, espaco_h=12, espaco_v=4, direita=False):
         QWidget.__init__(self)
+        self.setObjectName("fmTransparente")
         self.fluxo = _Fluxo(self, espaco_h, espaco_v, direita)
 
     def addWidget(self, w):
@@ -400,7 +417,7 @@ class PainelForestMap(QDockWidget):
         menu = QMenu(conta)
         menu.setStyleSheet(self._folha)
         partes = {"pilula": pilula, "botao": conta}
-        for chave, nome_obj in (("nome", "fmNome"), ("email", "fmSuave"), ("computador", "fmSuave")):
+        for chave, nome_obj in (("nome", "fmMenuNome"), ("email", "fmMenuSuave"), ("computador", "fmMenuSuave")):
             rotulo = _rotulo("", nome_obj, quebra=False)
             item = QWidgetAction(menu)
             item.setDefaultWidget(rotulo)
@@ -505,6 +522,7 @@ class PainelForestMap(QDockWidget):
         fora.addWidget(topo)
         c = QVBoxLayout()
         c.setContentsMargins(16, 16, 16, 12)
+        c.setSpacing(10)
         fora.addLayout(c, 1)
         self.c_titulo = _rotulo(textos.C_TITULO, "fmTitulo")
         self.c_texto1 = _rotulo(textos.C_TEXTO1)
@@ -601,6 +619,7 @@ class PainelForestMap(QDockWidget):
         c.addLayout(secao)
         # 0.1.14: busca sem resultado é diferente de lista vazia.
         self.sem_resultado = QWidget()
+        self.sem_resultado.setObjectName("fmTransparente")
         linha = QHBoxLayout(self.sem_resultado)
         linha.setContentsMargins(2, 0, 2, 0)
         linha.addWidget(_rotulo(textos.BUSCA_SEM_RESULTADO, "fmData"), 1)
@@ -765,37 +784,97 @@ class PainelForestMap(QDockWidget):
         return botao
 
     def _montar_aba_enviar(self):
+        """R4 (mockup C): "VAI PARA" + combo ANTES da lista; "CAMADAS ABERTAS NO QGIS"
+        com "Conferir de novo"; lista rolável de cards; "Resumo do envio"; o botão de
+        envio fixo embaixo (nunca some em altura curta) e a nota da lixeira."""
         aba = QWidget()
+        aba.setObjectName("fmPagina")
         c = QVBoxLayout(aba)
-        topo = QHBoxLayout()
-        topo.addWidget(_rotulo(textos.ENVIAR_CAMADAS_ABERTAS, quebra=False), 1)
-        topo.addWidget(_botao(textos.BOTAO_CONFERIR_DE_NOVO, acao=self._calcular_envio))
-        c.addLayout(topo)
+        c.setContentsMargins(12, 12, 12, 6)
+        c.setSpacing(6)
+        c.addWidget(_rotulo(textos.VAI_PARA, "fmSecao", quebra=False))
+        self.combo_destino = QComboBox()
+        self.combo_destino.setObjectName("fmDestino")
+        self.combo_destino.setAccessibleName(textos.VAI_PARA)
+        self.combo_destino.setIconSize(QSize(16, 16))
+        self.combo_destino.setSizeAdjustPolicy(
+            enum(QComboBox, "SizeAdjustPolicy", "AdjustToMinimumContentsLengthWithIcon"))
+        self.combo_destino.setMinimumContentsLength(8)
+        self.combo_destino.activated.connect(self._destino_escolhido)
+        c.addWidget(self.combo_destino)
+        c.addSpacing(6)
         self.envio_desligado = _rotulo(textos.E_ENVIO_DESLIGADO, "fmFaixa")
         self.envio_desligado.hide()
         c.addWidget(self.envio_desligado)
+        secao = QHBoxLayout()
+        secao.setContentsMargins(2, 0, 0, 0)
+        secao.addWidget(_rotulo(textos.ENVIAR_CAMADAS_ABERTAS, "fmSecao"), 1)
+        secao.addWidget(_botao(textos.BOTAO_CONFERIR_DE_NOVO, acao=self._calcular_envio, nome="fmLinkForte"))
+        c.addLayout(secao)
         rolagem = QScrollArea()
         rolagem.setObjectName("fmRolagem")
         rolagem.setWidgetResizable(True)
         rolagem.setFrameShape(enum(QFrame, "Shape", "NoFrame"))
+        rolagem.setHorizontalScrollBarPolicy(enum(Qt, "ScrollBarPolicy", "ScrollBarAlwaysOff"))
+        rolagem.setMinimumHeight(60)
         dentro = QWidget()
         dentro.setObjectName("fmLista")
         self.lista_camadas = QVBoxLayout(dentro)
         self.lista_camadas.setContentsMargins(0, 0, 0, 0)
+        self.lista_camadas.setSpacing(8)
         rolagem.setWidget(dentro)
         c.addWidget(rolagem, 1)
-        linha = QHBoxLayout()
-        linha.addWidget(_rotulo(textos.VAI_PARA, quebra=False))
-        self.combo_destino = QComboBox()
-        self.combo_destino.activated.connect(self._destino_escolhido)
-        linha.addWidget(self.combo_destino, 1)
-        c.addLayout(linha)
-        self.lbl_resumo = _rotulo("", "fmSuave")
-        c.addWidget(self.lbl_resumo)
-        self.btn_enviar = _botao(textos.botao_enviar(0), "fmPrimario", self.enviar)
+        resumo = QFrame()
+        resumo.setObjectName("fmResumo")
+        lin = QVBoxLayout(resumo)
+        lin.setContentsMargins(12, 9, 12, 9)
+        lin.setSpacing(2)
+        lin.addWidget(_rotulo(textos.RESUMO_TITULO, "fmResumoTitulo"))
+        self.lbl_resumo = _rotulo("", "fmResumoTexto")
+        lin.addWidget(self.lbl_resumo)
+        c.addWidget(resumo)
+        self.btn_enviar = _botao(textos.botao_enviar(0), "fmEnviar", self.enviar)
+        self.btn_enviar.setIcon(self._icone_svg("envio.svg"))
+        self.btn_enviar.setIconSize(QSize(16, 16))
         c.addWidget(self.btn_enviar)
         c.addWidget(_rotulo(textos.NOTA_LIXEIRA, "fmRodape"))
         return aba
+
+    def _quadro_camada(self, nome, texto, estilo_s, pode, marcada, protegida=False, extra=None):
+        """R4: card da camada — caixa nativa, nome · contagem e a situação em etiqueta.
+        Protegida: cadeado e caixa desligada. -> (quadro, caixa)"""
+        quadro = QFrame()
+        quadro.setObjectName("fmCartao")
+        quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
+        lin = QHBoxLayout(quadro)
+        lin.setContentsMargins(12, 10, 12, 10)
+        lin.setSpacing(10)
+        chk = QCheckBox()
+        chk.setAccessibleName(nome)
+        chk.setEnabled(pode)
+        chk.setChecked(marcada)
+        lin.addWidget(chk, 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        col = QVBoxLayout()
+        col.setSpacing(5)
+        topo = QHBoxLayout()
+        topo.setSpacing(5)
+        if protegida:
+            topo.addWidget(self._icone_rotulo("cadeado.svg", 14), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        topo.addWidget(_RotuloDaCaixa(nome, chk), 1)
+        col.addLayout(topo)
+        etiqueta = QHBoxLayout()
+        # etiqueta curta numa linha só (pílula); texto longo quebra e ocupa a largura.
+        curta = len(texto) <= 34
+        situacao = _rotulo(texto, quebra=not curta)
+        situacao.setProperty("estilo", estilo_s)
+        etiqueta.addWidget(situacao, 0 if curta else 1)
+        if curta:
+            etiqueta.addStretch(1)
+        col.addLayout(etiqueta)
+        if extra:
+            col.addWidget(_rotulo(extra, "fmSuave"))
+        lin.addLayout(col, 1)
+        return quadro, chk
 
     # ======================================================================
     # mensagens e log
@@ -1173,6 +1252,7 @@ class PainelForestMap(QDockWidget):
     def _contagem(self, icone, texto):
         """ "44 pontos" com o ícone fino (ponto, linha, área); os outros tipos só texto."""
         w = QWidget()
+        w.setObjectName("fmTransparente")
         lin = QHBoxLayout(w)
         lin.setContentsMargins(0, 0, 0, 0)
         lin.setSpacing(4)
@@ -1410,10 +1490,6 @@ class PainelForestMap(QDockWidget):
         return saida
 
     def _desenhar_raster(self, r, hoje):
-        quadro = QFrame()
-        c = QVBoxLayout(quadro)
-        c.setContentsMargins(0, 4, 0, 4)
-        chk = QCheckBox(r["nome"])
         if r["chave"] in self._enviando:
             texto, estilo_r = textos.MAPA_ENVIANDO.format(nome=r["nome"], tamanho=mapas.tamanho_legivel(
                 r["tamanho"])), painel_estado.ESTILO_ESPERA
@@ -1429,13 +1505,8 @@ class PainelForestMap(QDockWidget):
                 texto += " · " + textos.MAPA_SERA_GEOTIFF
             estilo_r = painel_estado.ESTILO_PENDENTE
             pode = marcada = bool(self.tela.envio_ligado)      # decidido: MARCADA para enviar
-        chk.setEnabled(pode)
-        chk.setChecked(marcada)
+        quadro, chk = self._quadro_camada(r["nome"], texto, estilo_r, pode, marcada)
         chk.toggled.connect(self._atualizar_resumo)
-        c.addWidget(chk)
-        situacao = _rotulo(texto)
-        situacao.setProperty("estilo", estilo_r)
-        c.addWidget(situacao)
         r["checkbox"] = chk
         self._rasters.append(r)
         self.lista_camadas.addWidget(quadro)
@@ -1714,23 +1785,16 @@ class PainelForestMap(QDockWidget):
             r = linha["resultado"]
             texto, tipo = painel_estado.situacao_camada(r, registro, linha["chave"], hoje,
                                                         aguardando=linha["chave"] in self._falhou)
-            quadro = QFrame()
-            c = QVBoxLayout(quadro)
-            c.setContentsMargins(0, 4, 0, 4)
             n, tipo_geom = ponte.contagem_da_camada(linha["camada"])
             nome = painel_estado.texto_camada_com_contagem(ponte.nome_limpo(linha["camada"]), n, tipo_geom)
-            chk = QCheckBox(nome)
             pode, marcada = painel_estado.marcacao_inicial(self.tela.envio_ligado, r)
-            chk.setEnabled(pode)
-            chk.setChecked(marcada)
+            recusas = None
+            if r is not None and r.recusas:
+                recusas = (textos.feicoes_recusadas(len(r.recusas)) + " "
+                           + "; ".join(x.texto() for x in r.recusas[:5]))
+            protegida = bool(r is not None and r.modo == "protegida")
+            quadro, chk = self._quadro_camada(nome, texto, tipo, pode, marcada, protegida, recusas)
             chk.toggled.connect(self._atualizar_resumo)
-            c.addWidget(chk)
-            situacao = _rotulo(texto)
-            situacao.setProperty("estilo", tipo)
-            c.addWidget(situacao)
-            if r.recusas:
-                c.addWidget(_rotulo(textos.feicoes_recusadas(len(r.recusas)) + " "
-                                    + "; ".join(x.texto() for x in r.recusas[:5]), "fmSuave"))
             linha["checkbox"] = chk
             self._linhas.append(linha)
             self.lista_camadas.addWidget(quadro)
@@ -1738,7 +1802,7 @@ class PainelForestMap(QDockWidget):
         for r in self._linhas_de_raster(projeto_destino, chave_destino):
             self._desenhar_raster(r, hoje)
         if not self._linhas and not self._rasters:      # 0.1.13 E2
-            self.lista_camadas.addWidget(_rotulo(textos.NADA_PARA_ESTE_PROJETO, "fmSuave"))
+            self.lista_camadas.addWidget(_rotulo(textos.NADA_PARA_ESTE_PROJETO, "fmData"))
         self.lista_camadas.addStretch(1)
         self._atualizar_resumo()
 

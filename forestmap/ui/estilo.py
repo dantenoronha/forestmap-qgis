@@ -214,8 +214,9 @@ QMenu { background: %(fundo)s; color: %(texto)s; border: 1px solid %(fio_card)s;
 QMenu::item { padding: 6px 16px; background: transparent; }
 QMenu::item:selected { background: %(verde_fundo)s; color: %(escuro)s; }
 QMenu::separator { height: 1px; background: %(fio_card)s; margin: 4px 8px; }
-QMenu QLabel { color: %(texto)s; padding: 2px 16px; }
-QMenu QLabel#fmSuave { color: %(suave)s; }
+QMenu QLabel#fmMenuNome { color: %(texto)s; font-weight: 600; font-size: 13px; padding: 2px 16px; }
+QMenu QLabel#fmMenuSuave { color: %(suave)s; font-size: 12px; padding: 2px 16px; }
+QWidget#fmTransparente { background: transparent; }
 QFrame#fmRodapeBarra { background: %(fundo)s; border: none; border-top: 1px solid %(fio_card)s; }
 QTabWidget::pane { border: none; border-top: 1px solid %(fio_card)s; background: %(superficie)s; top: -1px; }
 QTabBar { background: %(fundo)s; }
