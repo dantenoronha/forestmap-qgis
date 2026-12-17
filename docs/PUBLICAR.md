@@ -1,6 +1,14 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.11 PRONTA** (16/12/2026; a 0.1.10 continua a primeira a subir).
+Estado: **0.1.12 PRONTA** (17/12/2026). A 0.1.11 foi BLOQUEADA pela varredura de
+segredos do repositório oficial (falso positivo no alfabeto do código de reserva);
+a 0.1.12 tira o texto literal e o `supportsQt6`, sem mudança de função. Zip:
+`Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.12.zip`; o **Cowork** sobe no lugar da 0.1.11.
+A varredura de segredos (detect-secrets, plugins padrão, inclusive Base64/Hex High
+Entropy) agora roda ANTES de subir, dentro do `conferir_publicacao.py`: qualquer
+achado = FALTA, não sobe.
+
+Histórico: 0.1.11 PRONTA (16/12/2026; a 0.1.10 continua a primeira a subir).
 Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.11.zip`. ORDEM: (1) o Worker
 com as rotas de mapas (bloco "QGIS MAPAS / APP 1.199" do DEPLOY.txt) — PUBLICADO
 em 16/12/2026 22:09, versão 4607e7fb; (2) o **Cowork** sobe o plugin 0.1.11 pelo
@@ -27,7 +35,7 @@ experimentais".
 | 2 | **FEITO (11/12/2026)** — repositório **público** do código: https://github.com/dantenoronha/forestmap-qgis (GPL-2.0-or-later), com o histórico deste `plugin_qgis`. | DONO criou; Code publicou |
 | 3 | **FEITO (11/12/2026)** — `metadata.txt` com `repository=https://github.com/dantenoronha/forestmap-qgis` e `tracker=https://github.com/dantenoronha/forestmap-qgis/issues` (versão 0.1.5). | Code |
 | 4 | **FEITO** — servidor de verdade (Worker `/qgis/*`) no ar e o plugin testado contra ele. | Code + dono |
-| 5 | **FEITO na 0.1.10 (16/12/2026)** — gerar o zip com `python ferramentas/empacotar.py` e rodar `python ferramentas/conferir_publicacao.py <zip>` (mesmas checagens do repositório: segurança, segredos, estilo de código, tamanho, sem binário, pasta única, LICENSE, campos do metadata). Tudo verde antes de subir. | Code |
+| 5 | **FEITO na 0.1.10 (16/12/2026)** — gerar o zip com `python ferramentas/empacotar.py` e rodar `python ferramentas/conferir_publicacao.py <zip>` (mesmas checagens do repositório: segurança, segredos — desde a 0.1.12 o detect-secrets roda de dentro da pasta extraída, com os plugins de entropia, e falha com qualquer achado —, estilo de código, tamanho, sem binário, pasta única, LICENSE, campos do metadata). Tudo verde antes de subir. | Code |
 | 6 | Entrar no repositório oficial (GitHub, conta dcflorestal) > **Upload a plugin** > escolher o zip. | COWORK (pelo navegador) |
 | 7 | O repositório roda a **varredura de segurança** automática no zip; se apontar algo, o Code corrige e gera outro zip. | automático; Code corrige |
 | 8 | **Aprovação** por um revisor da equipe do QGIS (só a primeira versão; as seguintes entram direto se o plugin já estiver aprovado). Pode levar alguns dias. | revisores do QGIS |

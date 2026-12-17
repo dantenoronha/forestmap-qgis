@@ -86,7 +86,11 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://github.com/dantenoronha/forestmap-qgis"
-    assert m["changelog"].startswith("0.1.11 - project maps")
+    # 0.1.12: sem mudança de função (varredura de segredos do repositório)
+    assert m["changelog"].startswith("0.1.12 - no functional change: code adjusted for the repository "
+                                     "security scan (no secrets were involved); removed the obsolete "
+                                     "supportsQt6 flag")
+    assert "\n    0.1.11 - project maps" in _ler_raiz("forestmap", "metadata.txt")
     assert "\n    0.1.10 - fix: QGIS no longer keeps retrying" in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.11 F6: agora os mapas aparecem no texto público
     assert "GeoTIFF" in about and "satellite" in about and "online basemaps are never" in about

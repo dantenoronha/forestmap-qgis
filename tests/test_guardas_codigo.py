@@ -93,6 +93,8 @@ def test_versao_igual_ao_metadata():
     assert linhas["version"].strip() == VERSAO
     assert linhas["qgisMinimumVersion"].strip() == "3.0"
     assert linhas["qgisMaximumVersion"].strip() == "4.99"
+    # 0.1.12: o repositório oficial avisa que supportsQt6 é obsoleto (vale o qgisMaximumVersion).
+    assert "supportsQt6" not in linhas
     assert linhas["category"].strip() == "Web"
     assert linhas["icon"].strip() == "icon.png"
     assert "Professional plan" in linhas["about"]   # 0.1.10: sem "subscription"

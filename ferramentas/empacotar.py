@@ -74,7 +74,7 @@ def main(saida):
         out.write("  %s\n" % n)
     out.write("metadata de dentro do zip:\n")
     for campo in ("name", "version", "qgisMinimumVersion", "qgisMaximumVersion", "category", "experimental",
-                  "author", "email", "homepage", "repository", "tracker", "icon", "supportsQt6"):
+                  "author", "email", "homepage", "repository", "tracker", "icon"):
         out.write("  %s=%s\n" % (campo, g.get(campo)))
     sys.stdout.write(out.getvalue())
 

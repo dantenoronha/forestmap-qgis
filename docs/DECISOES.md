@@ -210,3 +210,16 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 44. **(0.1.11) Camada da pessoa no grupo do projeto.** Ao Atualizar, o grupo do
     projeto é refeito; camada que a pessoa pôs nele (ex.: a imagem para enviar) sai
     para a raiz antes, em vez de sumir da árvore.
+45. **(0.1.12, 17/12/2026) Passar na varredura de segredos do repositório oficial.**
+    A 0.1.11 (plugin ID 7532) foi BLOQUEADA pela varredura automática: "Potential
+    Base64 High Entropy String" em `nucleo/pkce.py:11` e `nucleo/servidor_falso.py:24`,
+    o alfabeto do código de reserva escrito como texto. Falso positivo (não há
+    segredo), mas o texto literal tinha de sumir: sem `# pragma: allowlist secret`
+    e sem desligar regra. O alfabeto passa a ser montado por código (A-Z e 0-9 sem
+    0/O/1/I/L, mesmo resultado e ordem) e o servidor falso o importa de `pkce`. O
+    teste compara pelo sha256, para o literal não voltar nem nos testes.
+    `conferir_publicacao.py` não pegou porque rodava o detect-secrets de fora da
+    pasta extraída, com o caminho absoluto: ele descarta os arquivos fora da pasta
+    atual e devolve 0 achados. Agora roda de dentro, exige os plugins de entropia
+    (Base64 e Hex) e falha com qualquer achado. `supportsQt6` saiu do metadata
+    (obsoleto para o repositório; vale `qgisMaximumVersion=4.99`).
