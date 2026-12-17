@@ -74,7 +74,7 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 22. **(P1b) Painel claro também em tema escuro do QGIS:** lista, busca,
     caixas de marcar e combos com fundo branco e texto escuro, como o resto
     do painel.
-23. **(P1c O-1, dono) Destino = outro projeto:** camada do ForestMap aberta
+23. **(SUBSTITUÍDA pela 46, 0.1.13)** ~~(P1c O-1, dono) Destino = outro projeto:~~ camada do ForestMap aberta
     começa DESMARCADA em "Enviar ao celular" (só vai se a pessoa marcar).
     Camada da própria pessoa e camada voltando ao próprio projeto seguem
     marcadas quando têm mudanças. Regra em `painel_estado.marcacao_inicial`.
@@ -223,3 +223,20 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     atual e devolve 0 achados. Agora roda de dentro, exige os plugins de entropia
     (Base64 e Hex) e falha com qualquer achado. `supportsQt6` saiu do metadata
     (obsoleto para o repositório; vale `qgisMaximumVersion=4.99`).
+46. **(0.1.13, dono 17/12/2026) Camada de outro projeto não aparece para enviar.**
+    Substitui a 23. D1: camada aberta pelo plugin de um projeto do ForestMap
+    (`forestmap/projeto_id`) cujo projeto é DIFERENTE do "Vai para" não aparece na
+    aba Enviar — sem caixa, sem texto, sem contar no resumo, sem poder enviar. Vale
+    para "Sem projeto" indo a outro destino e para o "Projeto novo…". Ela já está
+    na conta e no celular: enviar duplicava. Nem é lida (menos tempo). D2: aparecem
+    as camadas da pessoa (sem projeto de origem) e as do próprio destino (comparadas
+    com a cópia-base, como antes). D3: o "Vai para" escolhido sozinho (a pessoa ainda
+    não escolheu nesta sessão) é o projeto aberto que tem camada alterada; nenhum ou
+    mais de um = o aberto mais recente; escolha manual nunca é trocada; com um aberto
+    só, nada é comparado. E1 (equipe): projeto de origem apagado da conta = a camada
+    volta a ser da pessoa (aparece, marcada se mudou, como nova), SÓ com a lista
+    carregada do servidor sem erro (lista vazia por falta de rede não libera nada);
+    "sem_projeto" existe sempre. E2: nada sobrou = "Nenhuma camada para enviar a este
+    projeto.". E3: o grupo "Mapas" de outro projeto continua fora (só os rasters do
+    grupo do destino aparecem). Regras em `painel_estado.camada_entra_no_envio`,
+    `camada_orfa` e `destino_padrao`.

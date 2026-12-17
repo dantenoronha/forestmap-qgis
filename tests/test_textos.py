@@ -86,10 +86,14 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://github.com/dantenoronha/forestmap-qgis"
+    # 0.1.13: camadas de outro projeto fora da aba Enviar; destino pelas mudanças
+    assert m["changelog"].startswith("0.1.13 - Send to phone: layers opened from another ForestMap project "
+                                     "are no longer listed (they are already in the account, sending them "
+                                     "would duplicate them); the destination now defaults to the open "
+                                     "project that has changes")
     # 0.1.12: sem mudança de função (varredura de segredos do repositório)
-    assert m["changelog"].startswith("0.1.12 - no functional change: code adjusted for the repository "
-                                     "security scan (no secrets were involved); removed the obsolete "
-                                     "supportsQt6 flag")
+    assert ("\n    0.1.12 - no functional change: code adjusted for the repository security scan (no secrets "
+            "were involved); removed the obsolete supportsQt6 flag") in _ler_raiz("forestmap", "metadata.txt")
     assert "\n    0.1.11 - project maps" in _ler_raiz("forestmap", "metadata.txt")
     assert "\n    0.1.10 - fix: QGIS no longer keeps retrying" in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.11 F6: agora os mapas aparecem no texto público
