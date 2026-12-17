@@ -121,8 +121,15 @@ class PainelForestMap(QDockWidget):
         self._linhas = []
         self._destino_novo = None
         self._ocupado_n = 0
+        self._consultando = False
         self._montar_servicos()
         self._montar_interface()
+        # 0.1.11 L1: a lista se atualiza sozinha quando o painel fica visível e
+        # quando a janela do QGIS volta a ficar ativa (nada de relógio).
+        self.visibilityChanged.connect(self._visibilidade_mudou)
+        app = QgsApplication.instance()
+        if app is not None and hasattr(app, "applicationStateChanged"):
+            app.applicationStateChanged.connect(self._estado_do_app_mudou)
         QTimer.singleShot(0, self.atualizar_tela)
 
     # ======================================================================
@@ -170,6 +177,12 @@ class PainelForestMap(QDockWidget):
 
     def encerrar(self):
         self._cancelar_retorno()
+        app = QgsApplication.instance()
+        if app is not None and hasattr(app, "applicationStateChanged"):
+            try:
+                app.applicationStateChanged.disconnect(self._estado_do_app_mudou)
+            except (TypeError, RuntimeError):
+                pass
 
     # ======================================================================
     # interface
@@ -628,6 +641,40 @@ class PainelForestMap(QDockWidget):
         self._desenhar_cartoes()
         self._preencher_destinos()
 
+    # ---- 0.1.11 L1/L2: a lista se atualiza sozinha -------------------------------
+    def _visibilidade_mudou(self, visivel):
+        if visivel:
+            self.consultar_lista(painel_estado.MOTIVO_VISIVEL)
+
+    def _estado_do_app_mudou(self, estado):
+        if estado == enum(Qt, "ApplicationState", "ApplicationActive"):
+            self.consultar_lista(painel_estado.MOTIVO_ATIVO)
+
+    def consultar_lista(self, motivo):
+        """Pergunta ao servidor se a lista mudou (304 = nada). Um pedido por vez.
+        Consulta de fundo: sem cursor de espera; falta de rede só vai para o log."""
+        na_principal = self.tela is not None and self.tela.nome == painel_estado.TELA_PRINCIPAL
+        if not painel_estado.deve_consultar(motivo, self._consultando, self.cliente.conectado(),
+                                            na_principal, self.isVisible()):
+            return
+        self._consultando = True
+        try:
+            lista = self.cliente.projetos_se_mudou()
+        except ErroRede as erro:
+            self._log("lista (%s): %s" % (motivo, erro), "Warning")
+            return
+        except ErroServidor as erro:
+            self._tratar_erro(erro)
+            return
+        finally:
+            self._consultando = False
+        if lista is None:
+            return
+        self._sem_acesso.deu_certo()
+        self.projetos = painel_estado.ordenar_projetos(lista)
+        self._desenhar_cartoes(manter_rolagem=True)
+        self._preencher_destinos()
+
     def _fechar_aviso_vazio(self):
         QSettings().setValue(CHAVE_VAZIO_FECHADO, painel_estado.assinatura_da_lista(self.projetos))
         self.aviso_vazio.setVisible(False)
@@ -639,7 +686,11 @@ class PainelForestMap(QDockWidget):
             QSettings().remove(CHAVE_VAZIO_FECHADO)
         self.aviso_vazio.setVisible(mostrar)
 
-    def _desenhar_cartoes(self):
+    def _desenhar_cartoes(self, *_args, manter_rolagem=False):
+        """L2: redesenha mantendo a busca (o texto não é tocado) e, quando a lista
+        mudou sozinha, a rolagem. O aviso de lista vazia segue a regra da 0.1.8."""
+        barra = self.rolagem_cartoes.verticalScrollBar()
+        posicao = barra.value()
         self._atualizar_aviso_vazio()
         _limpar_layout(self.lista_cartoes)
         abertos = ponte.projetos_abertos()
@@ -647,6 +698,8 @@ class PainelForestMap(QDockWidget):
         for p in painel_estado.filtrar_projetos(self.projetos, self.busca.text()):
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
         self.lista_cartoes.addStretch(1)
+        if manter_rolagem:
+            QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))
 
     def _cartao(self, p, aberto, hoje):
         quadro = QFrame()
@@ -944,6 +997,7 @@ class PainelForestMap(QDockWidget):
         if resultado.completo:
             self._falhou -= chaves
             self._mensagem(textos.ENVIO_OK, "Success")
+            QTimer.singleShot(0, lambda: self.consultar_lista(painel_estado.MOTIVO_DEPOIS_ENVIO))
             self._log("lotes aceitos: %d (repetidos: %d)" % (len(resultado.aceitos), len(resultado.repetidos)))
         else:
             erro = resultado.erro

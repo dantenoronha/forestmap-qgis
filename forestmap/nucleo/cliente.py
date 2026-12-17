@@ -112,6 +112,7 @@ class Cliente(object):
         self.versao_plugin = versao_plugin
         self.versao_qgis = versao_qgis
         self.relogio = relogio
+        self.marca_projetos = None    # 0.1.11 L1: a ETag da última lista recebida
 
     # ---- baixo nível --------------------------------------------------------
     def _cabecalhos(self, chave=None, extra=None):
@@ -224,7 +225,19 @@ class Cliente(object):
         return self._pedir("GET", "/conta").json()
 
     def projetos(self):
-        return self._pedir("GET", "/projetos").json().get("projetos", [])
+        r = self._pedir("GET", "/projetos")
+        self.marca_projetos = r.cabecalhos.get("etag") or None
+        return r.json().get("projetos", [])
+
+    def projetos_se_mudou(self, tempo=10):
+        """0.1.11 L1: a lista só se mudou desde a última (If-None-Match com a marca).
+        -> a lista nova, ou None quando o servidor disse 304 (nada mudou)."""
+        extra = {"If-None-Match": self.marca_projetos} if self.marca_projetos else None
+        r = self._pedir("GET", "/projetos", tempo=tempo, extra=extra, aceitar=(200, 304))
+        if r.codigo == 304:
+            return None
+        self.marca_projetos = r.cabecalhos.get("etag") or None
+        return r.json().get("projetos", [])
 
     def baixar_gpkg(self, projeto_id, hash_atual=None):
         """(bytes, etag) ou (None, etag) quando não mudou (304)."""

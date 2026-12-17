@@ -239,3 +239,24 @@ def texto_camada_com_contagem(nome, n, tipo_geometria):
         return nome
     um, varios = textos.CONTAGEM_POR_GEOMETRIA.get(tipo_geometria, textos.CONTAGEM_SEM_GEOMETRIA)
     return textos.CAMADA_COM_CONTAGEM.format(nome=nome, contagem="%d %s" % (n, um if n == 1 else varios))
+
+
+# ---- 0.1.11 L1: a lista "Meus projetos" se atualiza sozinha ----------------------
+MOTIVO_VISIVEL = "visivel"            # o painel ficou visível
+MOTIVO_ATIVO = "ativo"                # a janela do QGIS voltou a ficar ativa
+MOTIVO_DEPOIS_ENVIO = "depois_envio"  # acabou um envio
+MOTIVO_RECARREGAR = "recarregar"      # botão Recarregar
+MOTIVOS_DA_LISTA = (MOTIVO_VISIVEL, MOTIVO_ATIVO, MOTIVO_DEPOIS_ENVIO, MOTIVO_RECARREGAR)
+
+
+def deve_consultar(motivo, consultando, conectado, na_principal, painel_visivel):
+    """Consultar /qgis/projetos (com a marca: 304 = nada mudou)? PURA.
+    Só nos quatro eventos (nada de relógio), um pedido por vez, conectado e na tela
+    principal. Fora o Recarregar, só com o painel visível."""
+    if consultando or not conectado or not na_principal:
+        return False
+    if motivo == MOTIVO_RECARREGAR:
+        return True
+    if motivo in (MOTIVO_VISIVEL, MOTIVO_ATIVO, MOTIVO_DEPOIS_ENVIO):
+        return bool(painel_visivel)
+    return False

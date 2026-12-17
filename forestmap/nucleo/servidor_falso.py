@@ -230,6 +230,10 @@ class ServidorFalso(object):
         self.projetos = [p for p in self.projetos if p["id"] != projeto["id"]] + [projeto]
         self.arquivos[projeto["id"]] = dados_gpkg
 
+    def lista_de_projetos(self):
+        """Os projetos como o GET /qgis/projetos manda (0.1.11: com a contagem de mapas)."""
+        return [dict(p) for p in self.projetos]
+
     # ---- transporte -----------------------------------------------------------------
     def enviar(self, pedido):
         if self._falhar > 0:
@@ -291,7 +295,12 @@ class ServidorFalso(object):
                 return _erro(405, erro="metodo")
             if estado == "fechado":
                 return _erro(403, erro="sem_acesso", estado=estado)
-            return _ok({"projetos": self.projetos})
+            # 0.1.11 L1 (W3 do servidor): ETag forte da lista; If-None-Match igual = 304.
+            lista = self.lista_de_projetos()
+            marca = '"%s"' % hashlib.sha256(json.dumps(lista, sort_keys=True).encode("utf-8")).hexdigest()
+            if cab.get("if-none-match", "").replace("W/", "").strip() == marca:
+                return Resposta(304, b"", {"ETag": marca})
+            return _ok({"projetos": lista}, cabecalhos={"ETag": marca})
         m = re.match(r"^/projetos/([^/]+)/gpkg$", rota)
         if m:
             if pedido.metodo != "GET":
