@@ -18,6 +18,9 @@ import sys
 import tempfile
 import zipfile
 
+# 0.1.12: o detect-secrets do repositório oficial roda com os plugins padrão; a
+# 0.1.11 foi barrada por Base64HighEntropyString. Estes dois têm de estar ativos.
+PLUGINS_DE_SEGREDO_OBRIGATORIOS = ("Base64HighEntropyString", "HexHighEntropyString")
 LIMITE = 20 * 1024 * 1024   # regra do repositório oficial conferida em 16/12/2026
 BINARIOS_PERMITIDOS = ("icon.png",)
 OBRIGATORIOS = ("name", "qgisMinimumVersion", "description", "about", "version", "author", "email",
@@ -75,10 +78,10 @@ def checar_zip(caminho):
     return saida
 
 
-def _rodar(argumentos):
+def _rodar(argumentos, cwd=None):
     try:
         r = subprocess.run(argumentos, stdout=subprocess.PIPE, stderr=subprocess.PIPE,  # nosec B603
-                           universal_newlines=True, timeout=300)
+                           universal_newlines=True, timeout=300, cwd=cwd)
     except (OSError, subprocess.TimeoutExpired) as erro:
         return None, str(erro)
     return r.returncode, r.stdout + r.stderr
@@ -105,17 +108,7 @@ def checar_ferramentas(caminho):
                                  "médio/alto: %d, baixo: %d" % (len(achados), baixos)))
             except ValueError:
                 saida.append(_ok("bandit (segurança)", False, "saída inesperada: " + texto[:200]))
-        cod, texto = _rodar([py, "-m", "detect_secrets", "scan", "--all-files", pasta])
-        if cod is None or cod != 0 and "No module named" in texto:
-            saida.append(_ok("detect-secrets (segredos)", False, "não instalado"))
-        else:
-            try:
-                achados = json.loads(texto).get("results", {})
-                saida.append(_ok("detect-secrets (segredos)", not achados,
-                                 "; ".join("%s: %d" % (os.path.relpath(k, pasta), len(v))
-                                           for k, v in achados.items())))
-            except ValueError:
-                saida.append(_ok("detect-secrets (segredos)", False, "saída inesperada: " + texto[:200]))
+        saida.append(checar_segredos(pasta))
         cod, texto = _rodar([py, "-m", "flake8", "--max-line-length=120", pasta])
         if cod is None or "No module named" in texto:
             saida.append(_ok("flake8 (estilo)", False, "não instalado"))
@@ -125,6 +118,34 @@ def checar_ferramentas(caminho):
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
     return saida
+
+
+def checar_segredos(pasta):
+    """0.1.12: detect-secrets com os plugins padrão, como o repositório oficial.
+
+    Roda DE DENTRO da pasta extraída e varre ".": chamado de fora, com o caminho
+    absoluto, o detect-secrets descarta os arquivos que ficam fora da pasta atual
+    e devolve 0 achados (foi assim que a 0.1.11 passou aqui e foi barrada lá).
+    Falha com qualquer achado, sem o detect-secrets ou sem os plugins de entropia."""
+    nome = "detect-secrets (segredos)"
+    py = sys.executable
+    cod, versao = _rodar([py, "-m", "detect_secrets", "--version"])
+    if cod is None or cod != 0:
+        return _ok(nome, False, "não instalado (pip install detect-secrets)")
+    versao = versao.strip().splitlines()[-1] if versao.strip() else "?"
+    cod, texto = _rodar([py, "-m", "detect_secrets", "scan", "--all-files", "."], cwd=pasta)
+    try:
+        dados = json.loads(texto[texto.index("{"):])
+    except ValueError:
+        return _ok(nome, False, "saída inesperada: " + texto[:200])
+    usados = set(p.get("name") for p in dados.get("plugins_used", []))
+    faltam = [p for p in PLUGINS_DE_SEGREDO_OBRIGATORIOS if p not in usados]
+    if faltam:
+        return _ok(nome, False, "v%s sem os plugins: %s" % (versao, ", ".join(faltam)))
+    achados = ["%s:%s %s" % (r.get("filename", k).replace("\\", "/"), r.get("line_number"), r.get("type"))
+               for k, lista in sorted(dados.get("results", {}).items()) for r in lista]
+    lista = (": " + "; ".join(achados)) if achados else ""
+    return _ok(nome, not achados, "v%s, %d achado(s)%s" % (versao, len(achados), lista))
 
 
 def main(caminho):
