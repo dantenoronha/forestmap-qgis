@@ -322,3 +322,71 @@ def test_0_1_14_camada_no_grupo_novo_entra_so_no_proprio_destino():
     assert not pe.camada_orfa(x, conta, True)
     assert entra(None, x, conta, True)                              # camada solta da pessoa: D2
     assert not entra("facul766", x, conta, True)                    # do Facul indo ao projeto novo: fora
+
+
+# ---- 0.1.15 I3/J1: filtros e ordem ------------------------------------------------------
+def _lista_i3():
+    return [
+        {"id": "a", "nome": "Zé do Brejo", "atualizado_em": "2026-12-10", "mapas": 2, "hash": "h1"},
+        {"id": "b", "nome": "Ábaco Norte", "atualizado_em": "2026-12-15", "mapas": 0, "hash": "h2"},
+        {"id": "c", "nome": "fazenda camilotti", "atualizado_em": "2026-12-12", "hash": "h3"},
+        {"id": "s", "nome": "Sem projeto", "sem_projeto": True, "atualizado_em": "2026-12-16", "mapas": 1},
+        {"id": "d", "nome": "Estância", "atualizado_em": "2026-12-01", "mapas": "x", "hash": "h4"},
+    ]
+
+
+def test_0_1_15_com_mudancas_so_abertos_ou_pilula_mudou():
+    projetos = _lista_i3()
+    manifestos = {"a": {"hash": "h1"}, "b": {"hash": "velho"}, "c": None}
+    # "a" aberto com camada mudada; "b" tem a pílula "mudou"; "d" mudado mas FECHADO não conta
+    assert pe.com_mudancas(projetos, {"a", "c"}, {"a", "d"}, manifestos) == {"a", "b"}
+    assert pe.com_mudancas(projetos, set(), set(), {}) == set()
+
+
+def test_0_1_15_contagens_por_filtro_ignoram_a_busca():
+    projetos = _lista_i3()
+    n = pe.contagens_por_filtro(projetos, {"a", "c"}, {"a"})
+    assert n == {"todos": 5, "abertos": 2, "mudancas": 1, "mapas": 2}     # "x" em mapas não conta
+    assert pe.contagens_por_filtro([], set(), set()) == {"todos": 0, "abertos": 0, "mudancas": 0, "mapas": 0}
+
+
+def _ids(lista):
+    return [p["id"] for p in lista]
+
+
+def test_0_1_15_cada_filtro():
+    projetos = _lista_i3()
+    abertos, mudancas = {"a", "c", "s"}, {"c"}
+    assert _ids(pe.lista_mostrada(projetos, "", "todos", "recentes", abertos, mudancas)) == ["b", "c", "a", "d", "s"]
+    assert _ids(pe.lista_mostrada(projetos, "", "abertos", "recentes", abertos, mudancas)) == ["c", "a", "s"]
+    assert _ids(pe.lista_mostrada(projetos, "", "mudancas", "recentes", abertos, mudancas)) == ["c"]
+    assert _ids(pe.lista_mostrada(projetos, "", "mapas", "recentes", abertos, mudancas)) == ["a", "s"]
+    # filtro desconhecido (configuração estragada) = Todos
+    assert _ids(pe.lista_mostrada(projetos, "", "??", "recentes", abertos, mudancas)) == ["b", "c", "a", "d", "s"]
+
+
+def test_0_1_15_filtro_combinado_com_a_busca():
+    projetos = _lista_i3()
+    assert _ids(pe.lista_mostrada(projetos, "ze", "mapas", "recentes", set(), set())) == ["a"]
+    assert _ids(pe.lista_mostrada(projetos, "ze", "abertos", "recentes", {"b"}, set())) == []
+    assert _ids(pe.lista_mostrada(projetos, "NORTE", "todos", "nome", set(), set())) == ["b"]
+
+
+def test_0_1_15_ordem_por_nome_sem_acento_nem_caixa_e_sem_projeto_no_fim():
+    projetos = _lista_i3()
+    assert _ids(pe.lista_mostrada(projetos, "", "todos", "nome", set(), set())) == ["b", "d", "c", "a", "s"]
+    assert pe.chave_do_nome("Ábaco") < pe.chave_do_nome("abelha") < pe.chave_do_nome("Estância")
+
+
+def test_0_1_15_sem_projeto_sempre_por_ultimo_mesmo_o_mais_recente():
+    projetos = _lista_i3()
+    for ordem in ("recentes", "nome"):
+        assert pe.lista_mostrada(projetos, "", "todos", ordem, set(), set())[-1]["id"] == "s"
+
+
+def test_0_1_15_filtro_vazio_tem_texto_proprio():
+    assert pe.estado_da_lista(5, 0, "", "mudancas") == pe.LISTA_FILTRO_VAZIO
+    assert pe.estado_da_lista(5, 0, "abc", "mudancas") == pe.LISTA_SEM_RESULTADO   # a busca manda
+    assert pe.estado_da_lista(5, 0, "", "todos") == pe.LISTA_OK
+    assert pe.estado_da_lista(0, 0, "", "mudancas") == pe.LISTA_VAZIA
+    assert pe.estado_da_lista(5, 2, "", "mapas") == pe.LISTA_OK

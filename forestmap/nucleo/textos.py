@@ -86,7 +86,6 @@ CONECTADO_COMO = "Conectado como {email}"
 MARCA_QGIS = "QGIS"
 MENU_CONTA = "Conta"
 SECAO_PROJETOS = "PROJETOS"
-SECAO_MAIS_RECENTES = "Mais recentes"
 BUSCA_SEM_RESULTADO = "Nenhum projeto com esse nome."
 LIMPAR_BUSCA = "Limpar busca"
 BOTAO_NOVO_PROJETO = "Novo projeto"
@@ -127,6 +126,14 @@ CONFIG_TROCAR_PASTA = "Trocar…"
 CONFIG_RODAPE = "ForestMap para QGIS {versao}"
 CONFIG_AJUDA = "Ajuda"
 CONFIG_AJUDA_URL = "https://github.com/dantenoronha/forestmap-qgis"
+
+# ---- 0.1.15 I3: filtros e ordem ----------------------------------------------------
+FILTRO_ROTULOS = (("todos", "Todos"), ("abertos", "Abertos"), ("mudancas", "Com mudanças"), ("mapas", "Com mapas"))
+FILTRO_COM_NUMERO = "{rotulo} {n}"
+ORDEM_ROTULOS = (("recentes", "Mais recentes"), ("nome", "Nome (A-Z)"))
+ORDEM_DICA = "Ordem da lista"
+FILTRO_SEM_RESULTADO = "Nenhum projeto neste filtro."
+FILTRO_VER_TODOS = "Ver todos"
 
 # 0.1.14: o aparelho só aparece quando o servidor o manda (nada de "· —").
 CARTAO_ATUALIZADO = "Atualizado {quando}"

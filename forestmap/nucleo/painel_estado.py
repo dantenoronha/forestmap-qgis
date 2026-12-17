@@ -158,13 +158,19 @@ LISTA_SEM_RESULTADO = "sem_resultado"
 LISTA_OK = "ok"
 
 
-def estado_da_lista(total, mostrados, busca):
+LISTA_FILTRO_VAZIO = "filtro_vazio"
+
+
+def estado_da_lista(total, mostrados, busca, filtro=None):
     """0.1.14: lista vazia (aviso de sempre) x busca sem resultado ("Nenhum projeto com
-    esse nome." + "Limpar busca"). PURA."""
+    esse nome." + "Limpar busca"). 0.1.15: sem busca, o filtro escolhido não tem nenhum
+    projeto ("Nenhum projeto neste filtro." + "Ver todos"). PURA."""
     if not total:
         return LISTA_VAZIA
     if not mostrados and (busca or "").strip():
         return LISTA_SEM_RESULTADO
+    if not mostrados and filtro not in (None, FILTRO_TODOS):
+        return LISTA_FILTRO_VAZIO
     return LISTA_OK
 
 
@@ -205,6 +211,69 @@ def ordenar_projetos(projetos):
     comuns = sorted([p for p in projetos if not p.get("sem_projeto")],
                     key=lambda p: p.get("atualizado_em") or "", reverse=True)
     return comuns + [p for p in projetos if p.get("sem_projeto")]
+
+
+# ---- 0.1.15 I3/J1: filtros e ordem de "Meus projetos" ---------------------------------
+FILTRO_TODOS, FILTRO_ABERTOS, FILTRO_MUDANCAS, FILTRO_MAPAS = "todos", "abertos", "mudancas", "mapas"
+FILTROS = (FILTRO_TODOS, FILTRO_ABERTOS, FILTRO_MUDANCAS, FILTRO_MAPAS)
+ORDEM_RECENTES, ORDEM_NOME = "recentes", "nome"
+
+
+def tem_mapas(projeto):
+    """J1: "Com mapas" = o projeto tem mapas na conta (mapas > 0)."""
+    try:
+        return int(projeto.get("mapas") or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def com_mudancas(projetos, abertos, com_camada_mudada, manifestos):
+    """J1: ids dos projetos "Com mudanças": aberto no QGIS com camada alterada ainda não
+    enviada (`com_camada_mudada`, a comparação da 0.1.13, feita só para os abertos) OU
+    com a pílula "mudou" (a conta tem uma versão mais nova que a cópia). PURA.
+    `manifestos`: {id: manifesto da cópia-base ou None}."""
+    abertos = set(abertos or ())
+    mudadas = set(com_camada_mudada or ()) & abertos
+    saida = set()
+    for p in projetos:
+        pid = p.get("id")
+        if pid in mudadas or mudou(p, (manifestos or {}).get(pid)):
+            saida.add(pid)
+    return saida
+
+
+def _passa_no_filtro(p, filtro, abertos, mudancas):
+    if filtro == FILTRO_ABERTOS:
+        return p.get("id") in abertos
+    if filtro == FILTRO_MUDANCAS:
+        return p.get("id") in mudancas
+    if filtro == FILTRO_MAPAS:
+        return tem_mapas(p)
+    return True
+
+
+def contagens_por_filtro(projetos, abertos, mudancas):
+    """I3: {filtro: quantidade} de toda a lista (a busca não muda os números). PURA."""
+    abertos, mudancas = set(abertos or ()), set(mudancas or ())
+    return dict((f, len([p for p in projetos if _passa_no_filtro(p, f, abertos, mudancas)])) for f in FILTROS)
+
+
+def chave_do_nome(nome):
+    """"Nome (A-Z)": sem acento e sem caixa."""
+    return _sem_acento(nome).strip()
+
+
+def lista_mostrada(projetos, busca, filtro, ordem, abertos, mudancas):
+    """I3: filtro + busca + ordem, juntos. "Sem projeto" sempre por último; "Mais
+    recentes" como antes (ordenar_projetos); "Nome (A-Z)" sem acento e sem caixa. PURA."""
+    abertos, mudancas = set(abertos or ()), set(mudancas or ())
+    filtro = filtro if filtro in FILTROS else FILTRO_TODOS
+    lista = [p for p in filtrar_projetos(projetos, busca) if _passa_no_filtro(p, filtro, abertos, mudancas)]
+    if ordem == ORDEM_NOME:
+        comuns = sorted([p for p in lista if not p.get("sem_projeto")],
+                        key=lambda p: (chave_do_nome(p.get("nome")), p.get("id") or ""))
+        return comuns + [p for p in lista if p.get("sem_projeto")]
+    return ordenar_projetos(lista)
 
 
 def assinatura_da_lista(projetos):

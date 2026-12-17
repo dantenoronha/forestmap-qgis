@@ -290,6 +290,8 @@ class PainelForestMap(QDockWidget):
         self._rasters = []
         self.config = configuracoes.Configuracoes(QSettings())     # 0.1.15 I5/J7: por computador
         self._faixas_conta = []
+        self._mudancas = None          # 0.1.15 J1: ids "com camada mudada" (só abertos; ao redesenhar)
+        self._botoes_filtro = {}
         self._montar_servicos()
         self._montar_interface()
         # 0.1.11 L1: a lista se atualiza sozinha quando o painel fica visível e
@@ -823,7 +825,7 @@ class PainelForestMap(QDockWidget):
         elif hasattr(QPalette, "PlaceholderText"):   # Qt5 >= 5.12; no 5.9 fica o do tema
             paleta.setColor(QPalette.PlaceholderText, QColor(estilo.COR["suave"]))
         self.busca.setPalette(paleta)
-        self.busca.textChanged.connect(self._desenhar_cartoes)
+        self.busca.textChanged.connect(lambda _t: self._desenhar_cartoes())
         topo = QHBoxLayout()
         topo.setSpacing(8)
         topo.addWidget(self.busca, 1)
@@ -848,19 +850,57 @@ class PainelForestMap(QDockWidget):
         linha.addWidget(_botao_fechar(self._fechar_aviso_vazio), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
         self.aviso_vazio.setVisible(False)
         c.addWidget(self.aviso_vazio)
+        # 0.1.15 I3: Todos / Abertos / Com mudanças / Com mapas (com a quantidade) e a ordem.
+        filtros = _CaixaFluxo(espaco_h=6, espaco_v=6)
+        grupo = QButtonGroup(filtros)
+        grupo.setExclusive(True)
+        escolhido = self.config.ler(configuracoes.FILTRO)
+        for chave, rotulo in textos.FILTRO_ROTULOS:
+            b = _botao(rotulo, "fmFiltro")
+            b.setCheckable(True)
+            b.setChecked(chave == escolhido)
+            b.clicked.connect(lambda _=False, k=chave: self._filtro_escolhido(k))
+            grupo.addButton(b)
+            filtros.addWidget(b)
+            self._botoes_filtro[chave] = b
+        self._grupo_filtros = grupo
+        c.addWidget(filtros)
         secao = QHBoxLayout()
-        secao.setContentsMargins(2, 2, 2, 0)
+        secao.setContentsMargins(2, 2, 0, 0)
         secao.addWidget(_rotulo(textos.SECAO_PROJETOS, "fmSecao", quebra=False))
         secao.addStretch(1)
-        secao.addWidget(_rotulo(textos.SECAO_MAIS_RECENTES, "fmSecaoDireita", quebra=False))
+        self.btn_ordem = QToolButton()
+        self.btn_ordem.setObjectName("fmOrdem")
+        self.btn_ordem.setToolTip(textos.ORDEM_DICA)
+        self.btn_ordem.setAccessibleName(textos.ORDEM_DICA)
+        self.btn_ordem.setCursor(enum(Qt, "CursorShape", "PointingHandCursor"))
+        self.btn_ordem.setPopupMode(enum(QToolButton, "ToolButtonPopupMode", "InstantPopup"))
+        self.btn_ordem.setToolButtonStyle(enum(Qt, "ToolButtonStyle", "ToolButtonTextBesideIcon"))
+        self.btn_ordem.setLayoutDirection(enum(Qt, "LayoutDirection", "RightToLeft"))   # seta depois do texto
+        self.btn_ordem.setIcon(self._icone_svg("seta_verde.svg"))
+        self.btn_ordem.setIconSize(QSize(12, 12))
+        menu = QMenu(self.btn_ordem)
+        menu.setStyleSheet(self._folha)
+        self._acoes_ordem = {}
+        for chave, rotulo in textos.ORDEM_ROTULOS:
+            acao = QAction(rotulo, menu)
+            acao.setCheckable(True)
+            acao.triggered.connect(lambda _=False, k=chave: self._ordem_escolhida(k))
+            menu.addAction(acao)
+            self._acoes_ordem[chave] = acao
+        self.btn_ordem.setMenu(menu)
+        self._mostrar_ordem()
+        secao.addWidget(self.btn_ordem)
         c.addLayout(secao)
         # 0.1.14: busca sem resultado é diferente de lista vazia.
         self.sem_resultado = QWidget()
         self.sem_resultado.setObjectName("fmTransparente")
         linha = QHBoxLayout(self.sem_resultado)
         linha.setContentsMargins(2, 0, 2, 0)
-        linha.addWidget(_rotulo(textos.BUSCA_SEM_RESULTADO, "fmData"), 1)
-        linha.addWidget(_botao(textos.LIMPAR_BUSCA, "fmLinkForte", self.busca.clear))
+        self.lbl_sem_resultado = _rotulo(textos.BUSCA_SEM_RESULTADO, "fmData")
+        linha.addWidget(self.lbl_sem_resultado, 1)
+        self.btn_sem_resultado = _botao(textos.LIMPAR_BUSCA, "fmLinkForte", self._limpar_busca_ou_filtro)
+        linha.addWidget(self.btn_sem_resultado)
         self.sem_resultado.setVisible(False)
         c.addWidget(self.sem_resultado)
         rolagem = QScrollArea()
@@ -1357,7 +1397,7 @@ class PainelForestMap(QDockWidget):
             return
         self._lista_carregada = True
         self._sem_acesso.deu_certo()
-        self._desenhar_cartoes()
+        self._desenhar_cartoes(recalcular=True)
         self._preencher_destinos()
         self._converter_grupos_novos()
 
@@ -1395,7 +1435,7 @@ class PainelForestMap(QDockWidget):
         self._sem_acesso.deu_certo()
         self._lista_carregada = True
         self.projetos = painel_estado.ordenar_projetos(lista)
-        self._desenhar_cartoes(manter_rolagem=True)
+        self._desenhar_cartoes(manter_rolagem=True, recalcular=True)
         self._preencher_destinos()
         self._converter_grupos_novos()
 
@@ -1410,24 +1450,77 @@ class PainelForestMap(QDockWidget):
             QSettings().remove(CHAVE_VAZIO_FECHADO)
         self.aviso_vazio.setVisible(mostrar)
 
-    def _desenhar_cartoes(self, *_args, manter_rolagem=False):
+    # ---- 0.1.15 I3: filtros e ordem -----------------------------------------------------
+    def _filtro_escolhido(self, chave):
+        self.config.gravar(configuracoes.FILTRO, chave)
+        self._desenhar_cartoes(recalcular=chave == painel_estado.FILTRO_MUDANCAS)
+
+    def _ordem_escolhida(self, chave):
+        self.config.gravar(configuracoes.ORDEM, chave)
+        self._mostrar_ordem()
+        self._desenhar_cartoes()
+
+    def _mostrar_ordem(self):
+        ordem = self.config.ler(configuracoes.ORDEM)
+        for chave, acao in self._acoes_ordem.items():
+            acao.setChecked(chave == ordem)
+        self.btn_ordem.setText(dict(textos.ORDEM_ROTULOS).get(ordem, ""))
+
+    def _limpar_busca_ou_filtro(self):
+        if self.busca.text().strip():
+            self.busca.clear()
+        else:
+            self._botoes_filtro[painel_estado.FILTRO_TODOS].setChecked(True)
+            self._filtro_escolhido(painel_estado.FILTRO_TODOS)
+
+    def _ids_com_camada_mudada(self, abertos):
+        """J1: os projetos ABERTOS com camada alterada ainda não enviada (a comparação
+        da 0.1.13). Só quando a lista é redesenhada de verdade (nunca em laço)."""
+        saida = set()
+        for pid in abertos:
+            try:
+                if self.copia.base_valida(pid) and self._camadas_com_mudanca(
+                        pid, ponte.camadas_vetoriais_do_projeto(pid)):
+                    saida.add(pid)
+            except Exception as erro:   # nunca impede a lista de aparecer
+                self._log("com mudancas (%s): %s" % (pid, type(erro).__name__), "Warning")
+        return saida
+
+    def _desenhar_cartoes(self, manter_rolagem=False, recalcular=False):
         """L2: redesenha mantendo a busca (o texto não é tocado) e, quando a lista
-        mudou sozinha, a rolagem. O aviso de lista vazia segue a regra da 0.1.8."""
+        mudou sozinha, a rolagem. O aviso de lista vazia segue a regra da 0.1.8.
+        0.1.15: filtro + busca + ordem; "Com mudanças" é recalculado só com
+        `recalcular` (lista nova, projeto aberto/atualizado, clique no filtro)."""
         barra = self.rolagem_cartoes.verticalScrollBar()
         posicao = barra.value()
         self._atualizar_aviso_vazio()
         _limpar_layout(self.lista_cartoes)
-        abertos = ponte.projetos_abertos()
+        ids = set(p.get("id") for p in self.projetos)
+        abertos = ponte.projetos_abertos() & ids
+        if recalcular or self._mudancas is None:
+            self._mudancas = self._ids_com_camada_mudada(abertos)
+        manifestos = dict((p.get("id"), self.copia.ler_manifesto(p.get("id"))) for p in self.projetos)
+        mudancas = painel_estado.com_mudancas(self.projetos, abertos, self._mudancas, manifestos)
+        filtro = self.config.ler(configuracoes.FILTRO)
+        for chave, n in painel_estado.contagens_por_filtro(self.projetos, abertos, mudancas).items():
+            rotulo = dict(textos.FILTRO_ROTULOS)[chave]
+            self._botoes_filtro[chave].setText(textos.FILTRO_COM_NUMERO.format(rotulo=rotulo, n=n))
+            self._botoes_filtro[chave].setChecked(chave == filtro)
         hoje = datetime.date.today()
         busca = self.busca.text()
-        mostrados = painel_estado.filtrar_projetos(self.projetos, busca)
-        for g in painel_estado.filtrar_projetos(self._grupos_novos(), busca):      # 0.1.14 N1
-            if novo_projeto.cartao_do_grupo_novo(g["estado"]):
-                self.lista_cartoes.addWidget(self._quadro_grupo_novo(g))
+        mostrados = painel_estado.lista_mostrada(self.projetos, busca, filtro, self.config.ler(configuracoes.ORDEM),
+                                                 abertos, mudancas)
+        if filtro in (painel_estado.FILTRO_TODOS, painel_estado.FILTRO_ABERTOS):
+            for g in painel_estado.filtrar_projetos(self._grupos_novos(), busca):      # 0.1.14 N1
+                if novo_projeto.cartao_do_grupo_novo(g["estado"]):
+                    self.lista_cartoes.addWidget(self._quadro_grupo_novo(g))
         for p in mostrados:
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
-        estado = painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca)
-        self.sem_resultado.setVisible(estado == painel_estado.LISTA_SEM_RESULTADO)
+        estado = painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca, filtro)
+        sem_busca = estado == painel_estado.LISTA_FILTRO_VAZIO
+        self.lbl_sem_resultado.setText(textos.FILTRO_SEM_RESULTADO if sem_busca else textos.BUSCA_SEM_RESULTADO)
+        self.btn_sem_resultado.setText(textos.FILTRO_VER_TODOS if sem_busca else textos.LIMPAR_BUSCA)
+        self.sem_resultado.setVisible(estado in (painel_estado.LISTA_SEM_RESULTADO, painel_estado.LISTA_FILTRO_VAZIO))
         self.lista_cartoes.addStretch(1)
         if manter_rolagem:
             QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))
@@ -1556,7 +1649,7 @@ class PainelForestMap(QDockWidget):
         self._log("projeto aberto: %s" % pid)
         if configuracoes.deve_trazer_mapas(self.config):      # 0.1.15 I5
             self._abrir_mapas(p)
-        self._desenhar_cartoes()
+        self._desenhar_cartoes(recalcular=True)
         return refeita
 
     def _camadas_com_mudanca(self, pid, camadas, estados=None):
@@ -2120,6 +2213,7 @@ class PainelForestMap(QDockWidget):
                 self._tratar_erro(erro)
         self._enfileirar_rasters(rasters, projeto_destino, chave_destino)
         self._calcular_envio()
+        self._desenhar_cartoes(recalcular=True)      # 0.1.15 J1: "Com mudanças" depois do envio
 
     def _enfileirar_rasters(self, rasters, projeto_destino, chave_destino):
         """0.1.11 M3: as imagens vão em segundo plano, uma por vez, depois das camadas."""

@@ -365,8 +365,8 @@ QRadioButton::indicator { width: 16px; height: 16px; border: 1px solid %(borda)s
                           background: %(fundo)s; image: url(%(icones)s/opcao_off.svg); }
 QRadioButton::indicator:checked { border: 1px solid %(verde)s; image: url(%(icones)s/opcao_on.svg); }
 QRadioButton:focus { color: %(verde)s; }
-QPushButton#fmFiltro { background: %(fundo)s; color: %(texto)s; border: 1px solid %(borda)s; border-radius: 14px;
-                       padding: 4px 10px; font-size: 13px; font-weight: 400; }
+QPushButton#fmFiltro { background: %(fundo)s; color: %(texto)s; border: 1px solid %(borda)s; border-radius: 12px;
+                       padding: 3px 10px; min-height: 18px; font-size: 13px; font-weight: 400; }
 QPushButton#fmFiltro:checked { background: %(verde)s; color: %(fundo)s; border: 1px solid %(verde)s; font-weight: 600; }
 QPushButton#fmFiltro:hover { background: %(aberto)s; }
 QPushButton#fmFiltro:checked:hover { background: %(escuro)s; }
