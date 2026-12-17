@@ -182,3 +182,31 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     chave fica no cofre do próprio sistema, sem senha mestra. `homepage` = o
     repositório público do código (o site ainda não tem página do plugin). O Cowork
     sobe o zip pelo navegador; o Code não sobe nada no repositório oficial.
+41. **(0.1.11, dono 16/12/2026) Lista que se atualiza sozinha.** Além do botão
+    "Recarregar" (ao lado da busca), o painel pergunta `GET /qgis/projetos` com a
+    marca (`If-None-Match`; 304 = nada) SÓ quando: o painel fica visível, a janela
+    do QGIS volta a ficar ativa, depois de um envio, ou no Recarregar. Um pedido por
+    vez; nada de consulta por relógio (`painel_estado.deve_consultar`). Mudou =
+    redesenha mantendo busca e rolagem; o aviso de lista vazia segue a regra 0.1.8.
+    A consulta de fundo não põe cursor de espera; falta de rede só vai ao log.
+42. **(0.1.11, dono 16/12/2026) Mapas nos dois sentidos.** Os mapas do projeto
+    (GeoPDF, GeoTIFF, imagem, satélite `natural.tif`, relevo `altitude.tif`) abrem
+    num grupo "Mapas" SÓ LEITURA dentro do grupo do projeto, abaixo das vetoriais.
+    Baixam ao "Abrir no QGIS"/"Atualizar", em segundo plano (QgsTask), um por vez,
+    com cópia local por sha256 em `forestmap_dados/mapas/` do perfil e o espaço
+    conferido (tamanho + 10%). `naNuvem=false` = linha com aviso, sem camada. Imagem
+    de ARQUIVO LOCAL posta DENTRO do grupo do projeto vai para a conta (marcada na
+    aba Enviar, "Imagem · 240 MB"); GeoTIFF/GeoPDF sobem como estão, o resto vira
+    GeoTIFF DEFLATE com o CRS embutido (o app aceita qualquer CRS do arquivo, então
+    não reprojeta); > 4 GB recusa. Serviço online (WMS, WMTS, XYZ, ArcGIS REST, WCS,
+    vector tiles, mosaico) nunca aparece nem sobe; nada do mapa de fundo desce.
+    Contam na cota da nuvem; 403 da nuvem (cota, teste grátis, sem assinatura) tem
+    texto próprio e NÃO leva à tela C. Remover o raster no QGIS não apaga no app.
+43. **(0.1.11) Rede dos mapas.** Baixar e enviar partes falam com o armazenamento de
+    arquivos do ForestMap pela url curta que o servidor devolve: só https daquele
+    armazenamento, sem redirecionar para outro endereço. Por isso os textos públicos
+    dizem "o serviço do ForestMap (forestmapgeo.com.br e o armazenamento de arquivos
+    dele)" no lugar de "só forestmapgeo.com.br".
+44. **(0.1.11) Camada da pessoa no grupo do projeto.** Ao Atualizar, o grupo do
+    projeto é refeito; camada que a pessoa pôs nele (ex.: a imagem para enviar) sai
+    para a raiz antes, em vez de sumir da árvore.

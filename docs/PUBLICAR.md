@@ -1,9 +1,13 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.10 PRONTA PARA SUBIR** (atualizado em 16/12/2026). Passos 2 a 5
-FEITOS; publicação autorizada pelo dono em 16/12/2026 com `experimental=False`.
-O **Cowork** sobe o zip pelo navegador (passo 6); o Code não sobe nada no
-repositório oficial. Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.10.zip`.
+Estado: **0.1.11 PRONTA** (16/12/2026; a 0.1.10 continua a primeira a subir).
+Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.11.zip`. ORDEM: (1) o Worker
+com as rotas de mapas (bloco "QGIS MAPAS / APP 1.199" do DEPLOY.txt) — PUBLICADO
+em 16/12/2026 22:09, versão 4607e7fb; (2) o **Cowork** sobe o plugin 0.1.11 pelo
+navegador (passo 6) — o Code não sobe nada no repositório oficial. Antes de
+subir, o dono roda o checklist_plugin_0.1.11.txt (teste no QGIS real + celular 1.199).
+A 0.1.10: passos 2 a 5 FEITOS; publicação autorizada pelo dono em 16/12/2026 com
+`experimental=False`; zip `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.10.zip`.
 
 > Conferir as regras na própria página do repositório oficial na hora de subir:
 > elas mudam de tempos em tempos (o roteiro abaixo é o que vale em dez/2026).
