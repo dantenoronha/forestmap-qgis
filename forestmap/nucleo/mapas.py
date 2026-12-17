@@ -1,0 +1,269 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Dante Noronha de Mello Franco — GPL-2.0-or-later
+"""0.1.11 M4 — Decisões dos MAPAS sem Qt (testáveis com pytest).
+
+O que abre, o que baixa, o que cabe no disco, o que pode subir, o que precisa
+virar GeoTIFF, os textos de tamanho com plural de verdade e o desempacotar
+seguro do .zip da imagem (imagem + world file + .prj). Contrato: seção 10 do
+docs/CONTRATO_API.md.
+"""
+import math
+import os
+import posixpath
+import re
+import zipfile
+
+from . import textos
+
+MAX_BYTES_ENVIO = 4 * 1024 * 1024 * 1024        # o servidor recusa acima disso (413)
+MARGEM_DISCO = 1.10                              # baixar só se couber o tamanho + 10%
+MAX_BYTES_ZIP = 4 * 1024 * 1024 * 1024           # teto do que sai de um .zip de imagem
+
+EXT_DO_ORIGINAL = {"geopdf": ".pdf", "geotiff": ".tif", "imagem": ".zip", "satelite": ".tif", "relevo": ".tif"}
+TIPOS_QUE_ABREM = tuple(EXT_DO_ORIGINAL)
+
+# o que acontece com um mapa do manifesto ao abrir o projeto
+SEM_NUVEM, SEM_ARQUIVO, JA_NO_COMPUTADOR, BAIXAR = "sem_nuvem", "sem_arquivo", "ja_no_computador", "baixar"
+
+# classificação de um raster aberto no QGIS
+RASTER_ARQUIVO, RASTER_ONLINE, RASTER_NAO_ARQUIVO = "arquivo", "online", "nao_arquivo"
+# por que um raster não sobe
+MOTIVO_ONLINE = "online"
+MOTIVO_NAO_ARQUIVO = "nao_arquivo"
+MOTIVO_FORA_DO_GRUPO = "fora_do_grupo"
+MOTIVO_VEIO_DO_APP = "veio_do_app"
+MOTIVO_GRANDE_DEMAIS = "grande_demais"
+
+PROVEDOR_DE_ARQUIVO = "gdal"
+# fontes que o GDAL abre mas que são serviço ou arquivo remoto (não um arquivo local)
+_PREFIXOS_REMOTOS = ("http://", "https://", "ftp://", "/vsicurl", "/vsis3", "/vsigs", "/vsiaz", "/vsiadls",
+                     "/vsioss", "/vsiswift", "/vsiwebhdfs", "/vsihdfs", "wms:", "wmts:", "wcs:", "eedai:",
+                     "plscenes:", "daas:", "ngw:")
+# descrição local de um serviço online (GDAL WMS/TMS em XML) também é serviço
+_EXT_DE_SERVICO = (".xml",)
+EXT_SOBE_COMO_ESTA = {".tif": "geotiff", ".tiff": "geotiff", ".pdf": "geopdf"}
+
+_SHA = re.compile(r"^[0-9a-f]{64}$")
+_EXT_IMAGEM = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
+_EXT_APOIO = (".jgw", ".jpgw", ".pgw", ".pngw", ".tfw", ".tifw", ".wld", ".prj", ".aux.xml")
+
+
+# ---- textos de tamanho e plural ---------------------------------------------------------
+def tamanho_legivel(n):
+    """'800 KB', '240 MB', '1,2 GB' (vírgula decimal; uma casa abaixo de 10)."""
+    n = max(0, int(n or 0))
+    unidades = (("GB", 1024 ** 3), ("MB", 1024 ** 2), ("KB", 1024))
+    for nome, base in unidades:
+        if n >= base:
+            valor = n / float(base)
+            if valor < 10:
+                texto = ("%.1f" % valor).replace(".", ",")
+                if texto.endswith(",0"):
+                    texto = texto[:-2]
+            else:
+                texto = "%d" % int(round(valor))
+            return "%s %s" % (texto, nome)
+    return "%d B" % n
+
+
+def texto_mapas(n, total_bytes):
+    """'1 mapa · 240 MB' / '3 mapas · 1,2 GB'; sem mapas = ''."""
+    n = int(n or 0)
+    if n <= 0:
+        return ""
+    um, varios = textos.MAPAS_PLURAL
+    return textos.MAPAS_NO_CARTAO.format(n=n, palavra=um if n == 1 else varios,
+                                         tamanho=tamanho_legivel(total_bytes))
+
+
+def texto_baixando(i, n, tamanho):
+    return textos.MAPA_BAIXANDO.format(i=i, n=n, tamanho=tamanho_legivel(tamanho))
+
+
+def texto_imagem(tamanho):
+    return textos.MAPA_IMAGEM.format(tamanho=tamanho_legivel(tamanho))
+
+
+def texto_falta_espaco(tamanho):
+    return textos.MAPA_FALTA_ESPACO.format(tamanho=tamanho_legivel(espaco_necessario(tamanho)))
+
+
+def texto_imagens(n):
+    um, varios = textos.IMAGENS_PLURAL
+    return "%d %s" % (n, um if n == 1 else varios)
+
+
+# ---- baixar ------------------------------------------------------------------------------------
+def arquivo_original(mapa):
+    """O arquivo de papel "original" com sha válido, ou None."""
+    for a in (mapa or {}).get("arquivos") or []:
+        if isinstance(a, dict) and a.get("papel") == "original" and _SHA.match(str(a.get("sha256") or "")):
+            return a
+    return None
+
+
+def nome_no_computador(sha, tipo):
+    """O nome da cópia local: o sha + a extensão do tipo (nada vindo do servidor)."""
+    if not _SHA.match(str(sha or "")):
+        raise ValueError("sha256 inválido")
+    return sha + EXT_DO_ORIGINAL.get(tipo, ".tif")
+
+
+def decidir_mapa(mapa, ja_no_computador):
+    """O que fazer com um mapa do manifesto ao abrir/atualizar o projeto. PURA.
+    [ja_no_computador] = a cópia local com aquele sha existe e está inteira."""
+    if not (mapa or {}).get("naNuvem"):
+        return SEM_NUVEM
+    if (mapa or {}).get("tipo") not in TIPOS_QUE_ABREM or arquivo_original(mapa) is None:
+        return SEM_ARQUIVO
+    if ja_no_computador:
+        return JA_NO_COMPUTADOR
+    return BAIXAR
+
+
+def espaco_necessario(tamanho):
+    return int(math.ceil(max(0, int(tamanho or 0)) * MARGEM_DISCO))
+
+
+def cabe_no_disco(tamanho, livre):
+    """Baixa só se o livre cobrir o tamanho + 10%."""
+    return int(livre or 0) >= espaco_necessario(tamanho)
+
+
+def url_de_arquivo_permitida(url):
+    """A url de baixar/enviar tem de ser https do armazenamento de arquivos do
+    ForestMap (sem usuário/senha na url). Qualquer outra = recusa."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return False
+    resto = url[len("https://"):]
+    host = resto.split("/", 1)[0].split("?", 1)[0]
+    if "@" in host or ":" in host:
+        return False
+    host = host.lower()
+    return host.endswith(".r2.cloudflarestorage.com") and len(host) > len(".r2.cloudflarestorage.com")
+
+
+# ---- enviar ------------------------------------------------------------------------------------
+def classificar_raster(provedor, fonte):
+    """'arquivo' (arquivo local que o GDAL abre), 'online' (serviço de mapa) ou
+    'nao_arquivo' (banco de dados, memória...). PURA. Online nunca aparece."""
+    provedor = (provedor or "").lower()
+    fonte_baixa = (fonte or "").strip().lower()
+    if provedor != PROVEDOR_DE_ARQUIVO:
+        return RASTER_ONLINE if provedor in ("wms", "wcs", "arcgismapserver", "arcgisfeatureserver",
+                                             "xyz", "vectortile", "mbtilesvectortiles") else RASTER_NAO_ARQUIVO
+    if fonte_baixa.startswith(_PREFIXOS_REMOTOS):
+        return RASTER_ONLINE
+    caminho = caminho_da_fonte(fonte)
+    if caminho.lower().endswith(_EXT_DE_SERVICO):
+        return RASTER_ONLINE
+    return RASTER_ARQUIVO
+
+
+def caminho_da_fonte(fonte):
+    """O caminho do arquivo numa fonte do GDAL ('arquivo.tif|opcoes' -> 'arquivo.tif')."""
+    return (fonte or "").split("|", 1)[0].strip()
+
+
+def enviavel(provedor, fonte, existe, tamanho, no_grupo_do_projeto, veio_do_app):
+    """(pode, motivo) de um raster aberto no QGIS. PURA.
+    Só arquivo local DENTRO do grupo do projeto; o que veio do app (mesmo sha, grupo
+    "Mapas") não sobe de novo; mais de 4 GB recusa sem pedir ao servidor."""
+    tipo = classificar_raster(provedor, fonte)
+    if tipo == RASTER_ONLINE:
+        return False, MOTIVO_ONLINE
+    if tipo != RASTER_ARQUIVO or not existe:
+        return False, MOTIVO_NAO_ARQUIVO
+    if not no_grupo_do_projeto:
+        return False, MOTIVO_FORA_DO_GRUPO
+    if veio_do_app:
+        return False, MOTIVO_VEIO_DO_APP
+    if int(tamanho or 0) > MAX_BYTES_ENVIO:
+        return False, MOTIVO_GRANDE_DEMAIS
+    return True, None
+
+
+def precisa_converter(caminho):
+    """GeoTIFF e GeoPDF sobem como estão; o resto vira GeoTIFF (DEFLATE)."""
+    return os.path.splitext(caminho or "")[1].lower() not in EXT_SOBE_COMO_ESTA
+
+
+def tipo_do_envio(caminho_que_sobe):
+    return EXT_SOBE_COMO_ESTA.get(os.path.splitext(caminho_que_sobe or "")[1].lower(), "geotiff")
+
+
+def nome_do_envio(nome_da_camada, caminho_que_sobe):
+    """O nome que vai no pedido (o servidor põe o sha no nome final): o da camada,
+    sem caractere de controle, com a extensão do arquivo que sobe."""
+    base = re.sub(r"[\x00-\x1f\x7f/\\:]", "_", (nome_da_camada or "").strip())[:120].strip(" .") or "imagem"
+    ext = os.path.splitext(caminho_que_sobe or "")[1].lower() or ".tif"
+    if ext == ".tiff":
+        ext = ".tif"
+    return base + ext
+
+
+def partes_do_envio(tamanho, tamanho_da_parte):
+    """[(numero, inicio, fim)] — a parte n = bytes [(n-1)*tp, n*tp)."""
+    tamanho, tp = int(tamanho), int(tamanho_da_parte)
+    if tp <= 0:
+        raise ValueError("tamanho da parte")
+    return [(i + 1, i * tp, min((i + 1) * tp, tamanho)) for i in range(int(math.ceil(tamanho / float(tp))))]
+
+
+def chave_do_raster(caminho, tamanho, modificado):
+    """Identidade de um arquivo local para lembrar 'já enviado' sem refazer o sha."""
+    return "%s|%d|%d" % (os.path.normcase(os.path.abspath(caminho)), int(tamanho), int(modificado))
+
+
+def situacao_raster(chave, enviados):
+    """('enviado', hora) se aquele arquivo (mesmo caminho, tamanho e data) já subiu;
+    senão ('nao_enviado', None)."""
+    dados = (enviados or {}).get(chave)
+    if dados:
+        return "enviado", dados.get("hora")
+    return "nao_enviado", None
+
+
+# ---- o .zip da imagem (imagem + world file + .prj) --------------------------------------------
+def _nome_seguro_no_zip(nome):
+    if not nome or nome.endswith("/") or "\\" in nome or nome.startswith("/") or ":" in nome:
+        return False
+    partes = posixpath.normpath(nome).split("/")
+    return ".." not in partes and not nome.startswith("..")
+
+
+def membros_do_zip(nomes):
+    """(imagem, [arquivos a extrair]) do .zip da imagem, ou (None, []). Só nomes
+    seguros (sem pasta acima, sem caminho absoluto), só a imagem e os irmãos dela."""
+    seguros = [n for n in nomes if _nome_seguro_no_zip(n)]
+    imagens = [n for n in seguros if n.lower().endswith(_EXT_IMAGEM)]
+    if not imagens:
+        return None, []
+    imagem = sorted(imagens, key=lambda n: (n.count("/"), n))[0]
+    base = os.path.splitext(imagem)[0].lower()
+    apoio = [n for n in seguros if n != imagem and n.lower().endswith(_EXT_APOIO)
+             and (os.path.splitext(n)[0].lower() == base or n.lower().startswith(base + "."))]
+    return imagem, [imagem] + sorted(apoio)
+
+
+def desempacotar_imagem(caminho_zip, pasta):
+    """Extrai a imagem e o world file/.prj para [pasta] (sem subpastas). Devolve o
+    caminho da imagem. Recusa zip sem imagem ou que passaria de 4 GB."""
+    with zipfile.ZipFile(caminho_zip) as z:
+        imagem, membros = membros_do_zip(z.namelist())
+        if imagem is None:
+            raise ValueError("o .zip não tem imagem")
+        if sum(z.getinfo(m).file_size for m in membros) > MAX_BYTES_ZIP:
+            raise ValueError("o .zip passaria de 4 GB")
+        if not os.path.isdir(pasta):
+            os.makedirs(pasta)
+        saida = None
+        for m in membros:
+            destino = os.path.join(pasta, posixpath.basename(m))
+            with z.open(m) as origem, open(destino + ".parcial", "wb") as alvo:
+                for bloco in iter(lambda: origem.read(1024 * 1024), b""):
+                    alvo.write(bloco)
+            os.replace(destino + ".parcial", destino)
+            if m == imagem:
+                saida = destino
+        return saida

@@ -192,6 +192,12 @@ Itens soltos vêm num projeto com `sem_projeto: true` e `id: "sem_projeto"`.
 A lista é a dos `.gpkg` que o APP montou e subiu (o app só sobe quando a conta
 tem um QGIS conectado).
 
+(1.199 / plugin 0.1.11) Cada projeto ganha `mapas` (int), `mapas_bytes` (int) e
+`mapas_hash` (texto ou null), e a resposta traz o cabeçalho `ETag: "<64 hex>"`.
+Com `If-None-Match: <a ETag>` e nada mudou → **304** sem corpo (consulta barata:
+é o que a lista que se atualiza sozinha usa). Campos novos são opcionais para
+quem não os conhece. Ver a seção 10.
+
 ### 3.3 `GET /qgis/projetos/{id}/gpkg`
 Corpo: o `.gpkg` (`application/geopackage+sqlite3`). `ETag: "<hash>"`.
 O plugin manda `If-None-Match: "<hash da cópia-base>"` → 304 se não mudou.
@@ -378,3 +384,55 @@ Com o token do Firebase da conta (e-mail verificado), nunca com a chave do QGIS:
   e tenta na próxima volta; nota para a P2). Não é a cota do plano.
 O detalhe fica com o servidor (repositório do app); aqui só para saber que
 existem.
+
+## 10. Mapas do projeto (servidor 1.199, plugin 0.1.11)
+Copiado da seção W7 do relatório da 1.199.0 (`relatorio_1.199.0_nuvem_acoes_e_mapas.txt`).
+
+### 10.1 `GET /qgis/projetos/{projeto_id}/mapas`
+```json
+{ "projeto_id": "...", "hash": "<texto ou null>",
+  "mapas": [ { "mapaId": "...", "nome": "...",
+               "tipo": "geopdf | geotiff | imagem | satelite | relevo",
+               "naNuvem": true,
+               "arquivos": [ { "sha256": "<64 hex>", "tamanho": 123, "papel": "original | apoio" } ] } ] }
+```
+O QGIS abre o arquivo de papel `original`: o `.pdf`, o `.tif`, o `.zip` da imagem
+(imagem + world file + `.prj`; o plugin desempacota), `natural.tif` do satélite
+(GeoTIFF RGB, UTM) e `altitude.tif` do relevo (float32, EPSG:4326).
+`naNuvem: false` = "ainda não está na nuvem" (o celular ainda não enviou): linha
+com aviso, sem camada.
+
+### 10.2 `POST /qgis/arquivos/baixar` `{ "sha256": "..." }`
+→ 200 `{ "url", "expira_em": 600, "tamanho" }` | 404 `nao_encontrado` | 403 `sem_acesso`.
+A `url` é https, do armazenamento de arquivos do ForestMap, vale 10 minutos; o
+plugin baixa em pedaços para `<sha>.parcial`, confere o sha256 e só então renomeia.
+
+### 10.3 Enviar uma imagem do QGIS
+`POST /qgis/arquivos/pedir-envio`
+`{ "sha256", "tamanho", "nome", "tipo": "geotiff | geopdf | imagem", "projeto_id" }`
+→ 200 `{ "uploadId", "tamanhoDaParte", "partes": [ { "numero", "url" } ], "uso", "cota" }`
+| 200 `{ "jaGuardado": true, "uso", "cota" }` | 200 `{ "naLixeira": true, "jaGuardado": true }`
+| 403 `{ "erro": "cota | teste | sem_assinatura | fora_do_prazo" }` | 403 `sem_acesso`
+(Campo: `so_profissional`) | 413 `grande_demais` (> 4 GB) | 400 `formato_invalido`.
+
+`PUT` em cada `url` (a parte `n` = bytes `[(n-1)*tamanhoDaParte, n*tamanhoDaParte)`),
+guardando o `ETag` de cada uma (as URLs valem 6 horas). Parte que falha é repetida
+sozinha (as outras não voltam).
+
+`POST /qgis/arquivos/confirmar-envio` = o mesmo corpo + `uploadId` e
+`partes: [ { "numero", "etag" } ]` → 200 `{ "ok", "uso", "cota", "nome", "pedido" }` | 403 `cota`.
+O servidor grava o arquivo com o nome que o app daria e cria o pedido "baixar
+mapa" para o celular, que recebe o aviso e importa no projeto.
+
+### 10.4 Regras do plugin
+- Só sobe raster de arquivo local DENTRO do grupo do projeto ForestMap (com
+  `projeto_id`; `sem_projeto` = soltos). Os do grupo "Mapas" que vieram do app
+  (mesmo sha) não sobem de novo.
+- Serviço online (WMS, WMTS, XYZ, ArcGIS REST, WCS, vector tiles, mosaico online)
+  nunca aparece nem sobe; nada do mapa de fundo online desce.
+- GeoTIFF e GeoPDF sobem como estão; outro formato vira GeoTIFF (DEFLATE) com o
+  sistema de coordenadas embutido (o app aceita qualquer CRS que venha no arquivo).
+- Mais de 4 GB: recusa sem pedir ao servidor.
+- Remover o raster no QGIS não apaga nada no app (não há rota de remover mapa).
+- Os mapas baixados ficam em `forestmap_dados/mapas/<sha256><ext>` no perfil do QGIS
+  (o `.zip` da imagem desempacotado em `forestmap_dados/mapas/<sha256>/`).

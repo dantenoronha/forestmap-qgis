@@ -13,7 +13,7 @@ import os
 import random  # só para desenhar o exemplo fictício (não é segurança)
 import uuid
 
-from . import gpkg
+from . import geotiff_demo, gpkg
 
 # Cores do app: verde #0F4C3A / #2BC48A; trilha #FF7030. Linhas finas.
 COR_PONTO = "29,95,184,255"
@@ -135,6 +135,22 @@ def _carregar_estado(servidor, pasta):
     return True
 
 
+def mapas_de_exemplo(servidor, projeto_id="demo-fazenda"):
+    """0.1.11 M5: dois mapas pequenos na nuvem (GeoTIFF cinza e satélite de 3 bandas,
+    gerados aqui) e um que o celular ainda não enviou (naNuvem=false)."""
+    topo = Y0 + 0.016
+    orto = geotiff_demo.geotiff(64, 64, 1, X0, topo, 0.0003,
+                                geotiff_demo.pixels_de_exemplo(64, 64, 1, semente=2))
+    natural = geotiff_demo.geotiff(48, 48, 3, X0 + 0.002, topo, 0.0004,
+                                   geotiff_demo.pixels_de_exemplo(48, 48, 3, semente=3))
+    meta = json.dumps({"id": "demo-sat", "data": "2026-12-10", "projetos": [projeto_id]}).encode("utf-8")
+    servidor.adicionar_mapa(projeto_id, "demo-orto", "Ortofoto da sede", "geotiff", [("original", orto)])
+    servidor.adicionar_mapa(projeto_id, "demo-sat", "Satélite 10/12/2026", "satelite",
+                            [("original", natural), ("apoio", meta)])
+    servidor.adicionar_mapa(projeto_id, "demo-planta", "Planta do imóvel", "geopdf",
+                            [("original", b"%PDF-1.4 demonstracao")], na_nuvem=False)
+
+
 def preparar(servidor, pasta, hoje=None):
     """Grava os .gpkg de exemplo em `pasta` e cadastra no servidor falso.
     P1c O-3: se a pasta já tem o servidor guardado (religou o plugin), retoma ele."""
@@ -143,6 +159,7 @@ def preparar(servidor, pasta, hoje=None):
         os.makedirs(pasta)
     if _carregar_estado(servidor, pasta):
         servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
+        mapas_de_exemplo(servidor)
         return
     for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
         caminho = os.path.join(pasta, pid + ".gpkg")
@@ -154,12 +171,14 @@ def preparar(servidor, pasta, hoje=None):
             "contagens": {"pontos": np_, "trilhas": nt, "areas": na, "parcelas": npa, "arvores": nar},
         }, _ler_bytes(caminho))
     servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
+    mapas_de_exemplo(servidor)
     _salvar_estado(servidor, pasta)
 
 
 def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
     """Como se o celular tivesse sincronizado: aplica os lotes e muda o .gpkg."""
     servidor.aplicar_todos()
+    servidor.celular_importa_pedidos()      # 0.1.11: imagens enviadas pelo QGIS entram no projeto
     for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:
         if pid != projeto_id:
             continue

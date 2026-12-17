@@ -138,3 +138,21 @@ class CopiaBase(object):
         os.makedirs(self.pasta(projeto_id), exist_ok=True)
         _gravar_atomico(self._envio(projeto_id),
                         json.dumps(dados, ensure_ascii=False, sort_keys=True).encode("utf-8"))
+
+    # ---- 0.1.11: imagens já enviadas (por destino) -------------------------------
+    def _mapas_enviados(self, chave_destino):
+        return os.path.join(self.pasta(chave_destino), "mapas_enviados.json")
+
+    def ler_mapas_enviados(self, chave_destino):
+        """{chave do arquivo local: {sha, hora}} — ver mapas.chave_do_raster."""
+        try:
+            with io.open(self._mapas_enviados(chave_destino), "r", encoding="utf-8") as f:
+                dados = json.load(f)
+        except (IOError, OSError, ValueError):
+            return {}
+        return dados if isinstance(dados, dict) else {}
+
+    def gravar_mapas_enviados(self, chave_destino, dados):
+        os.makedirs(self.pasta(chave_destino), exist_ok=True)
+        _gravar_atomico(self._mapas_enviados(chave_destino),
+                        json.dumps(dados, ensure_ascii=False, sort_keys=True).encode("utf-8"))

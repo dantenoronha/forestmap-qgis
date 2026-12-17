@@ -149,6 +149,33 @@ ALTERADAS = ("alterada", "alteradas")
 APAGADAS = ("apagada", "apagadas")
 NADA_A_ENVIAR = "nada a enviar"
 
+# ---- 0.1.11 Mapas (textos do plano; equipe-copy revisa no relatório) ---------
+GRUPO_MAPAS = "Mapas"
+MAPAS_PLURAL = ("mapa", "mapas")
+MAPAS_NO_CARTAO = "{n} {palavra} · {tamanho}"
+MAPA_BAIXANDO = "Baixando mapa {i} de {n} ({tamanho})…"
+MAPA_SEM_NUVEM = ("Este mapa ainda não está na nuvem. Abra o ForestMap no celular com internet "
+                  "para enviá-lo.")
+MAPA_SEM_NUVEM_LINHA = "{nome}: este mapa ainda não está na nuvem."
+MAPA_FALTA_ESPACO = "Falta espaço no computador para este mapa (precisa de {tamanho})."
+MAPA_GRANDE_DEMAIS = "Arquivo com mais de 4 GB: não dá para enviar."
+MAPA_SERA_GEOTIFF = "Será enviado como GeoTIFF."
+MAPA_IMAGEM = "Imagem · {tamanho}"
+MAPA_ENVIANDO = "Enviando {nome} ({tamanho})…"
+MAPA_ENVIADO = "✓ Enviado · na sua conta · {hora}"
+MAPA_ENVIO_OK = "Imagem enviada. Ela aparece no projeto do celular quando ele sincronizar."
+MAPA_FALHOU = "Não deu para baixar o mapa {nome}. Toque em Atualizar para tentar de novo."
+MAPA_ENVIO_FALHOU = "A imagem {nome} não foi enviada. Toque em Enviar para tentar de novo."
+MAPA_NAO_ABRIU = "O mapa {nome} foi baixado, mas o QGIS não conseguiu abri-lo."
+IMAGENS_PLURAL = ("imagem", "imagens")
+# respostas 403 da nuvem de arquivos ao enviar uma imagem (não é a tela C)
+NUVEM_RECUSOU = {
+    "cota": "O espaço da nuvem do seu plano acabou: a imagem não foi enviada.",
+    "teste": "O teste grátis não inclui guardar imagens na nuvem.",
+    "sem_assinatura": "Guardar imagens na nuvem precisa da assinatura ativa.",
+    "fora_do_prazo": "Guardar imagens na nuvem precisa da assinatura ativa.",
+}
+
 # ---- Erros do servidor -------------------------------------------------------
 ERRO_REDE = "Sem conexão com o ForestMap. Confira a internet e tente de novo."
 ERRO_ATUALIZAR_PLUGIN = ("Esta versão do plugin ficou velha. Atualize em "

@@ -10,6 +10,7 @@ cofre do próprio sistema (nucleo/cofre_sistema.py, 0.1.8); nos testes, memória
 """
 import json
 import time
+from urllib.parse import quote
 
 from .lote import montar_lotes, registrar_aceite
 
@@ -76,6 +77,18 @@ class GrandeDemais(ErroServidor):
 class FilaCheia(ErroServidor):
     """S1: 413 "fila_cheia" — há envios demais esperando o celular aplicar.
     Dividir não adianta: é esperar o app aplicar e tentar de novo."""
+
+
+class NuvemRecusou(ErroServidor):
+    """0.1.11: 403 da NUVEM de arquivos ao enviar uma imagem (cota cheia, teste
+    grátis, sem assinatura). Não é "sem acesso" ao plugin: não leva à tela C."""
+
+    @property
+    def motivo(self):
+        return self.dados.get("erro") or ""
+
+
+MOTIVOS_DA_NUVEM = ("cota", "teste", "sem_assinatura", "fora_do_prazo")
 
 
 class AtualizePlugin(ErroServidor):
@@ -238,6 +251,38 @@ class Cliente(object):
             return None
         self.marca_projetos = r.cabecalhos.get("etag") or None
         return r.json().get("projetos", [])
+
+    # ---- 0.1.11 mapas (CONTRATO_API.md seção 10) -------------------------------
+    def mapas_do_projeto(self, projeto_id):
+        """A lista de mapas do projeto. Servidor antigo (404) = nenhum mapa."""
+        try:
+            dados = self._pedir("GET", "/projetos/%s/mapas" % quote(projeto_id, safe="")).json()
+        except ErroServidor as erro:
+            if erro.codigo == 404:
+                return []
+            raise
+        mapas = dados.get("mapas")
+        return [m for m in mapas if isinstance(m, dict)] if isinstance(mapas, list) else []
+
+    def url_para_baixar(self, sha256):
+        """{url, expira_em, tamanho} de um arquivo de mapa da conta."""
+        return self._pedir("POST", "/arquivos/baixar", {"sha256": sha256}).json()
+
+    def _pedir_na_nuvem(self, rota, corpo):
+        try:
+            return self._pedir("POST", rota, corpo).json()
+        except SemAcesso as erro:
+            if erro.dados.get("erro") in MOTIVOS_DA_NUVEM:
+                raise NuvemRecusou(403, erro.dados)
+            raise
+
+    def pedir_envio(self, envio):
+        """[envio] = {sha256, tamanho, nome, tipo, projeto_id}."""
+        return self._pedir_na_nuvem("/arquivos/pedir-envio", envio)
+
+    def confirmar_envio(self, envio, upload_id, partes):
+        corpo = dict(envio, uploadId=upload_id, partes=partes)
+        return self._pedir_na_nuvem("/arquivos/confirmar-envio", corpo)
 
     def baixar_gpkg(self, projeto_id, hash_atual=None):
         """(bytes, etag) ou (None, etag) quando não mudou (304)."""

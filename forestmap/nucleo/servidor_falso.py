@@ -186,6 +186,16 @@ class ServidorFalso(object):
         self._cair_depois = 0
         self.historico = []           # (método, caminho, código) — para os testes
         self.computadores = []
+        # 0.1.11 mapas (CONTRATO_API.md seção 10)
+        self.manifestos = {}          # projeto_id -> [mapas do manifesto]
+        self.blobs = {}               # sha256 -> bytes (a "nuvem de arquivos")
+        self.lixeira = set()          # sha256 na lixeira da nuvem
+        self.envios = {}              # uploadId -> {envio, partes: {numero: (etag, bytes)}}
+        self.pedidos = []             # pedidos "baixar mapa" para o celular
+        self.cota = 30 * 1024 ** 3
+        self.tamanho_da_parte = 32 * 1024 * 1024
+        self.falhar_partes = 0        # as próximas N partes (PUT) caem pela rede
+        self.rota_de_mapas = True     # False = servidor antigo (404 nas rotas novas)
 
     # ---- controles dos testes/demonstração -------------------------------------
     def falhar_proximos(self, n=1):
@@ -232,7 +242,52 @@ class ServidorFalso(object):
 
     def lista_de_projetos(self):
         """Os projetos como o GET /qgis/projetos manda (0.1.11: com a contagem de mapas)."""
-        return [dict(p) for p in self.projetos]
+        saida = []
+        for p in self.projetos:
+            p = dict(p)
+            mapas = self.manifestos.get(p["id"]) or []
+            if self.rota_de_mapas:
+                p["mapas"] = len(mapas)
+                p["mapas_bytes"] = sum(int(a.get("tamanho") or 0) for m in mapas for a in m.get("arquivos") or [])
+                p["mapas_hash"] = (hashlib.sha256(json.dumps(mapas, sort_keys=True).encode("utf-8")).hexdigest()
+                                   if mapas else None)
+            saida.append(p)
+        return saida
+
+    def adicionar_mapa(self, projeto_id, mapa_id, nome, tipo, arquivos, na_nuvem=True):
+        """[arquivos] = [(papel, bytes)]. Os bytes vão para a nuvem só se na_nuvem."""
+        lista = []
+        for papel, dados in arquivos:
+            sha = hashlib.sha256(dados).hexdigest()
+            lista.append({"sha256": sha, "tamanho": len(dados), "papel": papel})
+            if na_nuvem:
+                self.blobs[sha] = dados
+        mapa = {"mapaId": mapa_id, "nome": nome, "tipo": tipo, "naNuvem": bool(na_nuvem), "arquivos": lista}
+        atuais = [m for m in self.manifestos.get(projeto_id, []) if m["mapaId"] != mapa_id]
+        self.manifestos[projeto_id] = sorted(atuais + [mapa], key=lambda m: m["mapaId"])
+        return mapa
+
+    def _uso(self):
+        return sum(len(d) for d in self.blobs.values())
+
+    def ler_url(self, url):
+        """O que o armazenamento devolveria para a url curta de baixar."""
+        m = re.match(r"^falso://arquivo/([0-9a-f]{64})$", url or "")
+        if not m or m.group(1) not in self.blobs:
+            raise ErroRede("url de arquivo inválida (simulada)")
+        return self.blobs[m.group(1)]
+
+    def receber_parte(self, url, dados):
+        """O PUT de uma parte do envio: devolve o ETag dela."""
+        if self.falhar_partes > 0:
+            self.falhar_partes -= 1
+            raise ErroRede("parte perdida (simulada)")
+        m = re.match(r"^falso://envio/([A-Za-z0-9_-]+)/(\d+)$", url or "")
+        if not m or m.group(1) not in self.envios:
+            raise ErroRede("url de envio inválida (simulada)")
+        etag = hashlib.sha256(dados).hexdigest()[:32]
+        self.envios[m.group(1)]["partes"][int(m.group(2))] = (etag, bytes(dados))
+        return '"%s"' % etag
 
     # ---- transporte -----------------------------------------------------------------
     def enviar(self, pedido):
@@ -322,6 +377,29 @@ class ServidorFalso(object):
             if estado != "liberado":
                 return _erro(403, erro="sem_acesso", estado=estado)
             return self._receber_lote(pedido.corpo or b"")
+        m = re.match(r"^/projetos/([^/]+)/mapas$", rota)
+        if m and self.rota_de_mapas:
+            if pedido.metodo != "GET":
+                return _erro(405, erro="metodo")
+            if estado == "fechado":
+                return _erro(403, erro="sem_acesso", estado=estado)
+            mapas = self.manifestos.get(m.group(1)) or []
+            h = hashlib.sha256(json.dumps(mapas, sort_keys=True).encode("utf-8")).hexdigest() if mapas else None
+            return _ok({"projeto_id": m.group(1), "mapas": mapas, "hash": h})
+        if rota in ("/arquivos/baixar", "/arquivos/pedir-envio", "/arquivos/confirmar-envio") \
+                and self.rota_de_mapas:
+            if pedido.metodo != "POST":
+                return _erro(405, erro="metodo")
+            corpo = self._corpo(pedido)
+            if corpo is None:
+                return _erro(400, erro="formato_invalido")
+            if estado == "fechado":
+                return _erro(403, erro="sem_acesso", estado=estado)
+            if rota == "/arquivos/baixar":
+                return self._baixar_mapa(corpo)
+            if estado != "liberado":
+                return _erro(403, erro="sem_assinatura")
+            return self._pedir_envio(corpo) if rota == "/arquivos/pedir-envio" else self._confirmar_envio(corpo)
         m = re.match(r"^/lotes/([^/]+)$", rota)
         if m:
             if pedido.metodo != "GET":
@@ -438,6 +516,90 @@ class ServidorFalso(object):
         if self._conexoes.get(dados["conexao"], {}).get("desligada"):
             return None
         return dados
+
+    # ---- 0.1.11 mapas ---------------------------------------------------------------
+    def _baixar_mapa(self, corpo):
+        sha = corpo.get("sha256")
+        if not isinstance(sha, str) or not re.match(r"^[0-9a-f]{64}$", sha):
+            return _erro(400, erro="formato_invalido", detalhe="sha256")
+        no_manifesto = any(a.get("sha256") == sha for ms in self.manifestos.values() for m in ms
+                           for a in m.get("arquivos") or [])
+        if sha not in self.blobs or sha in self.lixeira or not no_manifesto:
+            return _erro(404, erro="nao_encontrado")
+        return _ok({"url": "falso://arquivo/%s" % sha, "expira_em": 600, "tamanho": len(self.blobs[sha])})
+
+    @staticmethod
+    def _envio_valido(corpo):
+        if not isinstance(corpo.get("sha256"), str) or not re.match(r"^[0-9a-f]{64}$", corpo["sha256"]):
+            return "sha256"
+        if not _inteiro(corpo.get("tamanho")) or corpo["tamanho"] <= 0:
+            return "tamanho"
+        if not _texto(corpo.get("nome"), 200) or re.search(r"[\x00-\x1f\x7f]", corpo["nome"]):
+            return "nome"
+        if corpo.get("tipo") not in ("geotiff", "geopdf", "imagem"):
+            return "tipo"
+        if not _texto(corpo.get("projeto_id"), 128):
+            return "projeto_id"
+        return None
+
+    def _pedir_envio(self, corpo):
+        if _inteiro(corpo.get("tamanho")) and corpo["tamanho"] > 4 * 1024 ** 3:
+            return _erro(413, erro="grande_demais")
+        detalhe = self._envio_valido(corpo)
+        if detalhe:
+            return _erro(400, erro="formato_invalido", detalhe=detalhe)
+        sha = corpo["sha256"]
+        if sha in self.blobs:
+            if sha in self.lixeira:
+                return _ok({"naLixeira": True, "jaGuardado": True, "uso": self._uso(), "cota": self.cota})
+            return _ok({"jaGuardado": True, "uso": self._uso(), "cota": self.cota})
+        if self._uso() + corpo["tamanho"] > self.cota:
+            return _erro(403, erro="cota", uso=self._uso(), cota=self.cota)
+        upload_id = secrets.token_urlsafe(12)
+        n = (corpo["tamanho"] + self.tamanho_da_parte - 1) // self.tamanho_da_parte
+        self.envios[upload_id] = {"envio": dict(corpo), "partes": {}}
+        return _ok({"uploadId": upload_id, "tamanhoDaParte": self.tamanho_da_parte,
+                    "partes": [{"numero": i, "url": "falso://envio/%s/%d" % (upload_id, i)} for i in range(1, n + 1)],
+                    "uso": self._uso(), "cota": self.cota})
+
+    def _confirmar_envio(self, corpo):
+        detalhe = self._envio_valido(corpo)
+        if detalhe:
+            return _erro(400, erro="formato_invalido", detalhe=detalhe)
+        envio = self.envios.get(corpo.get("uploadId"))
+        partes = corpo.get("partes")
+        if not envio or not isinstance(partes, list) or not partes:
+            return _erro(400, erro="formato_invalido", detalhe="partes")
+        recebidas = envio["partes"]
+        for p in partes:
+            numero = p.get("numero") if isinstance(p, dict) else None
+            if numero not in recebidas or ('"%s"' % recebidas[numero][0]) != p.get("etag"):
+                return _erro(400, erro="formato_invalido", detalhe="partes")
+        dados = b"".join(recebidas[n][1] for n in sorted(recebidas))
+        sha = corpo["sha256"]
+        if hashlib.sha256(dados).hexdigest() != sha or len(dados) != corpo["tamanho"]:
+            return _erro(400, erro="formato_invalido", detalhe="sha256")
+        self.blobs[sha] = dados
+        del self.envios[corpo["uploadId"]]
+        base = re.sub(r"\.[^.]*$", "", corpo["nome"])
+        ext = {"geotiff": ".tif", "geopdf": ".pdf"}.get(corpo["tipo"], ".zip")
+        nome = "imported_pdfs/%s_%s%s" % (base, sha[:16], ext)
+        pedido = next((p for p in self.pedidos if p["sha256"] == sha and p["situacao"] == "aguardando"), None)
+        if pedido is None:
+            pedido = {"id": secrets.token_urlsafe(8), "acao": "baixar", "tipo": "mapa", "itemId": sha, "sha256": sha,
+                      "nome": nome, "projetoId": corpo["projeto_id"], "tipoDoMapa": corpo["tipo"],
+                      "situacao": "aguardando"}
+            self.pedidos.append(pedido)
+        return _ok({"ok": True, "uso": self._uso(), "cota": self.cota, "nome": nome, "pedido": pedido["id"]})
+
+    def celular_importa_pedidos(self):
+        """Demonstração: o celular importou as imagens enviadas pelo QGIS (vira mapa do projeto)."""
+        for p in self.pedidos:
+            if p["situacao"] != "aguardando":
+                continue
+            self.adicionar_mapa(p["projetoId"], "qgis-" + p["sha256"][:12], p["nome"].split("/")[-1],
+                                p["tipoDoMapa"], [("original", self.blobs[p["sha256"]])])
+            p["situacao"] = "aplicado"
 
     # ---- lotes ----------------------------------------------------------------------
     def _situacao(self, lote):
