@@ -29,13 +29,14 @@ try:                                            # Qt5: QtWidgets; Qt6: QtGui
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtGui import QAction
 
-from ..nucleo import (cofre_sistema, configuracoes, exemplo, gpkg, mapas, novo_projeto, painel_estado, pasta_copias,
-                      pkce, textos)
-from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ErroRede, ErroServidor, FilaCheia,
+from ..nucleo import (cofre_sistema, configuracoes, contas, exemplo, gpkg, mapas, novo_projeto, painel_estado,
+                      pasta_copias, pkce, textos)
+from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ContaErrada, ErroRede, ErroServidor, FilaCheia,
                               LimiteExcedido, NuvemRecusou,
-                              SemAcesso, SemConexao, enviar_mudancas)
+                              SemAcesso, SemConexao, SemPermissaoDaEquipe, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
-from ..nucleo.copia_base import CopiaBase, ErroIntegridade, nome_seguro, salvar_copia, sha256_de_arquivo
+from ..nucleo.copia_base import (PASTA_DAS_CONTAS, CopiaBase, ErroIntegridade, nome_seguro, salvar_copia,
+                                 sha256_de_arquivo)
 from ..nucleo.transferencia import TransferenciaFalsa, baixar_arquivo, enviar_partes
 from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de, situacao_do_lote
 from ..nucleo.registro import limpar
@@ -430,6 +431,9 @@ class PainelForestMap(QDockWidget):
         self.conta = None
         self.tela = None
         self._sem_acesso = painel_estado.ControleSemAcesso()   # 0.1.10 F1
+        self.equipe = None              # 0.1.16: contas.Equipe de quem administra; None = nada muda
+        self._acervo = None             # None = a própria conta | contas.EQUIPE | id do membro
+        self._clientes = {}             # id do membro -> Cliente (o mesmo acesso, outra conta)
         self.projetos = []
         self._lista_carregada = False   # 0.1.13 E1: a lista veio do servidor sem erro
         self._linhas = []
@@ -496,6 +500,185 @@ class PainelForestMap(QDockWidget):
         self.cofre = cofre
         self.cliente = Cliente(transporte, cofre, VERSAO, texto_versao_qgis())
         self.copia = CopiaBase(raiz)
+        self._clientes = {}
+
+    # ======================================================================
+    # 0.1.16 (D-1): de quem é o acervo na tela
+    # ======================================================================
+    @property
+    def _membro(self):
+        """O membro do acervo escolhido; None na própria conta e nos projetos da equipe."""
+        return None if self._acervo == contas.EQUIPE else self._acervo
+
+    @property
+    def _na_equipe(self):
+        return self._acervo == contas.EQUIPE
+
+    def _cliente_de(self, chave):
+        """Quem fala com o servidor sobre esta chave. A conta vem da CHAVE, nunca do que
+        está escolhido na tela: download e envio em andamento não mudam de conta."""
+        membro = contas.conta_de(chave)
+        if membro is None:
+            return self.cliente
+        if membro not in self._clientes:
+            self._clientes[membro] = self.cliente.para_membro(membro)
+        return self._clientes[membro]
+
+    def _pode_enviar(self):
+        """Na própria conta manda a assinatura; no acervo da equipe, o acesso da empresa."""
+        if self.tela is None:
+            return False
+        if self._acervo is None:
+            return bool(self.tela.envio_ligado)
+        return bool(self.equipe is not None and self.equipe.pode_enviar)
+
+    def _lista_do_servidor(self, membro):
+        cliente = self.cliente if membro is None else self._cliente_de(contas.chave(membro, ""))
+        nome = self.equipe.nome(membro) if membro is not None and self.equipe is not None else ""
+        return contas.projetos_do_membro(cliente.projetos(), membro, nome)
+
+    def _itens_da_equipe(self, pares):
+        """As cópias [(id do projeto da equipe, membro)] no acervo de cada membro (UM
+        pedido por membro). -> (itens, nomes dos membros a que o projeto ainda não chegou)"""
+        itens, faltam = [], []
+        for membro in sorted(set(m for _p, m in pares), key=self.equipe.nome):
+            lista = dict((contas.projeto_de(p["id"]), p) for p in self._lista_do_servidor(membro))
+            for pid in [p for p, m in pares if m == membro]:
+                if pid in lista:
+                    itens.append(lista[pid])
+                else:
+                    faltam.append(self.equipe.nome(membro))
+        return itens, faltam
+
+    def _lista_do_acervo(self):
+        """A lista do que está escolhido em "Acervo de". Nos projetos da equipe: só as
+        cópias que já estão abertas no QGIS (o resto vem ao abrir)."""
+        if self._na_equipe:
+            return self._itens_da_equipe(contas.copias_da_equipe(ponte.projetos_abertos(), self.equipe))[0]
+        return self._lista_do_servidor(self._membro)
+
+    def _sair_do_acervo(self):
+        """O acervo da equipe deixou de valer: volta para a própria conta, com a lista de
+        membros nova."""
+        self._acervo = None
+        self.projetos = []
+        self._lista_carregada = False
+        self.combo_destino.clear()
+        self.atualizar_tela()
+
+    def _preencher_seletor(self):
+        opcoes = contas.opcoes_do_seletor(self.equipe)
+        self.combo_acervo.blockSignals(True)
+        self.combo_acervo.clear()
+        for texto, valor in opcoes:
+            icone = "sem_projeto.svg" if valor is None else "pasta.svg"
+            self.combo_acervo.addItem(self._icone_svg(icone), texto, valor)
+        for i, (_texto, valor) in enumerate(opcoes):
+            if valor == self._acervo:
+                self.combo_acervo.setCurrentIndex(i)
+        self.combo_acervo.blockSignals(False)
+        self.quadro_acervo.setVisible(bool(opcoes))
+        self.btn_novo.setVisible(not self._na_equipe)
+        self.abas.setTabText(0, textos.ABA_PROJETOS if self._acervo is None else textos.ABA_PROJETOS_EQUIPE)
+        self._mostrar_envio_desligado()
+
+    def _mostrar_envio_desligado(self):
+        texto = textos.E_ENVIO_DESLIGADO
+        if self._acervo is not None and self.equipe is not None:
+            texto = (textos.EQUIPE_SO_PROFISSIONAL if self.equipe.estado == "so_profissional"
+                     else textos.EQUIPE_SO_BAIXAR)
+        self.envio_desligado.setText(texto)
+        self.envio_desligado.setVisible(not self._pode_enviar())
+
+    def _acervo_escolhido(self, indice):
+        self._abrir_acervo(self.combo_acervo.itemData(indice))
+
+    def _abrir_acervo(self, escolha):
+        """Troca de quem é o acervo. A lista anterior sai ANTES do pedido: se a rede cair,
+        a tela fica vazia, nunca com o projeto de outra pessoa."""
+        if escolha == self._acervo:
+            return
+        self._acervo = escolha
+        self.projetos = []
+        self._lista_carregada = False
+        self._mudancas = None
+        self._expandidos = set()
+        self._escolha = {}
+        self._destino_novo = None
+        self._mostrar_aviso("")
+        self._fechar_formulario_novo()
+        self.combo_destino.clear()
+        self._preencher_seletor()
+        self._desenhar_cartoes()
+        self.carregar_projetos()
+        if self.abas.currentIndex() == 1:
+            self._calcular_envio()
+
+    def _abrir_projeto_da_equipe(self, projeto):
+        """Abre a cópia de cada membro num subgrupo com o nome dele. A que já está aberta
+        fica como está (pode ter mudança não enviada)."""
+        try:
+            with self._ocupado():
+                itens, faltam = self._itens_da_equipe([(projeto["id"], m) for m in projeto["membros"]])
+        except (ErroRede, ErroServidor) as erro:
+            self._tratar_erro(erro)
+            return
+        ids = set(p["id"] for p in itens)
+        self.projetos = [p for p in self.projetos if p["id"] not in ids] + itens
+        equipe = (projeto["id"], textos.PROJETO_DA_EQUIPE.format(projeto=projeto["nome"]))
+        abertos = ponte.projetos_abertos()
+        for item in itens:
+            if item["id"] not in abertos:
+                self.abrir_projeto(item, equipe=equipe)
+            if not self._na_equipe:         # o servidor recusou no meio: já voltou para a própria conta
+                return
+        if faltam:
+            self._mostrar_aviso(textos.EQUIPE_NAO_CHEGOU.format(projeto=projeto["nome"], membros=", ".join(faltam)))
+        self._desenhar_cartoes(manter_rolagem=True, recalcular=True)
+        self._preencher_destinos()
+
+    def _quadro_da_equipe(self, projeto, tem_aberto):
+        quadro = _Cartao()
+        quadro.setObjectName("fmCartaoAberto" if tem_aberto else "fmCartao")
+        quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
+        c = QVBoxLayout(quadro)
+        c.setContentsMargins(12, 11, 12, 11)
+        c.setSpacing(6)
+        linha = QHBoxLayout()
+        linha.setSpacing(7)
+        linha.addWidget(self._icone_rotulo("pasta.svg"), 0, enum(Qt, "AlignmentFlag", "AlignTop"))
+        linha.addWidget(_rotulo(projeto["nome"], "fmNome"), 1)
+        c.addLayout(linha)
+        pe = QHBoxLayout()
+        pe.setContentsMargins(23, 2, 0, 0)
+        pe.setSpacing(8)
+        coluna = QVBoxLayout()
+        coluna.setSpacing(3)
+        coluna.addWidget(_rotulo(contas.sub_do_projeto_da_equipe(projeto), "fmData"))
+        if tem_aberto:
+            coluna.addWidget(_rotulo(textos.CARTAO_ABERTO, "fmAberto", quebra=False))
+        pe.addLayout(coluna, 1)
+        botao = _botao(textos.BOTAO_ABRIR, "fmContorno" if tem_aberto else "fmPrimario",
+                       lambda _=False, pr=projeto: self._abrir_projeto_da_equipe(pr))
+        botao.setEnabled(bool(projeto["membros"]))
+        pe.addWidget(botao, 0, enum(Qt, "AlignmentFlag", "AlignBottom"))
+        c.addLayout(pe)
+        return quadro
+
+    def _desenhar_equipe(self):
+        """ "Projetos da equipe": um cartão por projeto e, embaixo, o de cada cópia aberta."""
+        hoje = datetime.date.today()
+        busca = self.busca.text()
+        abertos = ponte.projetos_abertos()
+        mostrados = painel_estado.filtrar_projetos(self.equipe.projetos, busca)
+        for projeto in mostrados:
+            copias = [p for p in self.projetos if contas.projeto_de(p["id"]) == projeto["id"] and p["id"] in abertos]
+            self.lista_cartoes.addWidget(self._quadro_da_equipe(projeto, bool(copias)))
+            for p in copias:
+                self.lista_cartoes.addWidget(self._cartao(p, True, hoje))
+        if not self.equipe.projetos:
+            self.lista_cartoes.addWidget(_rotulo(textos.EQUIPE_SEM_PROJETOS, "fmData"))
+        self._mostrar_sem_resultado(painel_estado.estado_da_lista(len(self.equipe.projetos), len(mostrados), busca))
 
     def _migrar_chave_antiga(self, cofre):
         """0.1.7 -> 0.1.8: a chave do cofre do QGIS vem para o do sistema SÓ se
@@ -1033,6 +1216,7 @@ class PainelForestMap(QDockWidget):
         if os.path.normcase(destino) == os.path.normcase(os.path.normpath(self.copia.raiz)):
             return
         itens = [(os.path.join(self.copia.raiz, "projetos"), "projetos"),
+                 (os.path.join(self.copia.raiz, PASTA_DAS_CONTAS), PASTA_DAS_CONTAS),
                  (os.path.join(self.pasta_dados, "mapas"), "mapas")]
         try:
             with self._ocupado():
@@ -1058,6 +1242,24 @@ class PainelForestMap(QDockWidget):
         c = QVBoxLayout(aba)
         c.setContentsMargins(12, 12, 12, 6)
         c.setSpacing(8)
+        # 0.1.16 (E9): de quem é o acervo. Só aparece para quem administra uma equipe.
+        self.quadro_acervo = QWidget()
+        self.quadro_acervo.setObjectName("fmTransparente")
+        lin = QVBoxLayout(self.quadro_acervo)
+        lin.setContentsMargins(0, 0, 0, 0)
+        lin.setSpacing(4)
+        lin.addWidget(_rotulo(textos.ACERVO_DE, "fmSecao", quebra=False))
+        self.combo_acervo = QComboBox()
+        self.combo_acervo.setObjectName("fmDestino")
+        self.combo_acervo.setAccessibleName(textos.ACERVO_DE)
+        self.combo_acervo.setIconSize(QSize(16, 16))
+        self.combo_acervo.setSizeAdjustPolicy(
+            enum(QComboBox, "SizeAdjustPolicy", "AdjustToMinimumContentsLengthWithIcon"))
+        self.combo_acervo.setMinimumContentsLength(8)
+        self.combo_acervo.activated.connect(self._acervo_escolhido)
+        lin.addWidget(self.combo_acervo)
+        self.quadro_acervo.hide()
+        c.addWidget(self.quadro_acervo)
         self.busca = QLineEdit()
         self.busca.setPlaceholderText(textos.BUSCAR)
         self.busca.setAccessibleName(textos.BUSCAR)
@@ -1109,6 +1311,7 @@ class PainelForestMap(QDockWidget):
             filtros.addWidget(b)
             self._botoes_filtro[chave] = b
         self._grupo_filtros = grupo
+        self._quadro_filtros = filtros
         c.addWidget(filtros)
         secao = QHBoxLayout()
         secao.setContentsMargins(2, 2, 0, 0)
@@ -1215,17 +1418,18 @@ class PainelForestMap(QDockWidget):
         """R5/N3: valida o nome, cria o grupo "ForestMap — <nome>" vazio no QGIS e deixa
         o "Vai para" nele. Nada vai ao servidor: o projeto nasce na conta no 1º envio."""
         nome = self.campo_novo.text()
-        nomes = [p.get("nome") for p in self.projetos] + [g["nome"] for g in ponte.achar_grupos_novos()]
+        nomes = [p.get("nome") for p in self.projetos] + [g["nome"] for g in self._grupos_novos_da_conta()]
         ok, aviso = novo_projeto.validar_nome(nome, nomes)
         if not ok:
             self.aviso_novo.setText(aviso)
             self.aviso_novo.show()
             return
         nome = novo_projeto.limpar_nome(nome)
-        chave = novo_projeto.chave_destino_novo(nome)
+        chave = contas.chave(self._membro, novo_projeto.chave_destino_novo(nome))
         # restos de um destino com o mesmo nome que nunca foi aceito não valem aqui
         self.copia.gravar_envio(chave, novo_projeto.envio_ao_criar(self.copia.ler_envio(chave)))
-        ponte.criar_grupo_novo(nome, chave)
+        dono = self.equipe.nome(self._membro) if self._membro is not None else ""
+        ponte.criar_grupo_novo(nome, chave, contas.nome_no_qgis({"nome": nome, "membro_nome": dono}))
         self._destino_novo = nome
         pendente = self._camada_pendente           # 0.1.15 I4: veio do "Projeto novo…" do atalho
         self._fechar_formulario_novo()
@@ -1237,12 +1441,18 @@ class PainelForestMap(QDockWidget):
         if pendente:
             self.preparar_envio(pendente, {"novo_projeto_nome": nome})
 
+    def _grupos_novos_da_conta(self):
+        """0.1.16: só os do acervo na tela (os de outra conta continuam no QGIS)."""
+        if self._na_equipe:
+            return []
+        return [g for g in ponte.achar_grupos_novos() if contas.conta_de(g["chave"]) == self._membro]
+
     def _grupos_novos(self):
         """N1: os grupos de projeto novo abertos que ainda não viraram projeto da conta,
         com o estado de cada um (sem envio / enviado)."""
-        ids = [p.get("id") for p in self.projetos]
+        ids = [contas.projeto_de(p.get("id")) for p in self.projetos]
         saida = []
-        for g in ponte.achar_grupos_novos():
+        for g in self._grupos_novos_da_conta():
             dados = self.copia.ler_envio(g["chave"])
             enviado = novo_projeto.foi_enviado(dados)
             g = dict(g, novo_projeto_id=dados.get("novo_projeto_id"),
@@ -1286,7 +1496,7 @@ class PainelForestMap(QDockWidget):
         for g in self._grupos_novos():
             if g["estado"] != novo_projeto.NA_CONTA:
                 continue
-            pid = g["novo_projeto_id"]
+            pid = contas.chave(contas.conta_de(g["chave"]), g["novo_projeto_id"])
             self.copia.gravar_envio(pid, novo_projeto.juntar_envio(self.copia.ler_envio(g["chave"]),
                                                                    self.copia.ler_envio(pid)))
             ponte.desfazer_grupo_novo(g["chave"])
@@ -1443,6 +1653,13 @@ class PainelForestMap(QDockWidget):
         if isinstance(erro, SemConexao):
             self._mostrar_tela(painel_estado.TELA_A)
             self._mostrar_aviso(textos.ERRO_SESSAO)
+        elif isinstance(erro, SemPermissaoDaEquipe):
+            if self._acervo is not None:
+                self._sair_do_acervo()
+            self._mostrar_aviso(textos.EQUIPE_SO_PROFISSIONAL if erro.dados.get("estado") == "so_profissional"
+                                else textos.EQUIPE_SEM_PERMISSAO)
+        elif isinstance(erro, ContaErrada):
+            self._mostrar_aviso(textos.ERRO_SERVIDOR.format(codigo="conta"))
         elif isinstance(erro, SemAcesso):
             # 0.1.10 (F1): recarregar a conta no máximo UMA vez; 403 de novo -> tela C, sem outro pedido.
             self._mostrar_aviso("")
@@ -1529,7 +1746,12 @@ class PainelForestMap(QDockWidget):
             partes["faixa"].mostrar_pilula(self.tela.assinante)
         self.faixa_e.setText(self.tela.faixa or "")
         self.faixa_e.setVisible(bool(self.tela.faixa))
-        self.envio_desligado.setVisible(not self.tela.envio_ligado)
+        self.equipe = contas.equipe_da_conta(self.conta)
+        if contas.escolha_que_vale(self._acervo, self.equipe) != self._acervo:
+            self._acervo = None         # saiu da equipe: a lista dele não fica na tela
+            self.projetos = []
+            self.combo_destino.clear()
+        self._preencher_seletor()
         if self.pilha.currentWidget() is not self.pg_config:
             self._mostrar_tela(painel_estado.TELA_PRINCIPAL)
         self.carregar_projetos()
@@ -1635,8 +1857,13 @@ class PainelForestMap(QDockWidget):
     def desconectar(self):
         self.cliente.desconectar()
         self.conta = None
+        self.equipe = None
+        self._acervo = None
+        self._clientes = {}
         self.projetos = []
         self._lista_carregada = False
+        self.combo_destino.clear()
+        self._preencher_seletor()
         self._mostrar_tela(painel_estado.TELA_A)
 
     # ======================================================================
@@ -1645,7 +1872,8 @@ class PainelForestMap(QDockWidget):
     def carregar_projetos(self):
         try:
             with self._ocupado():
-                self.projetos = painel_estado.ordenar_projetos(self.cliente.projetos())
+                lista = self._lista_do_acervo()
+                self.projetos = painel_estado.ordenar_projetos(lista)
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             return
@@ -1673,9 +1901,12 @@ class PainelForestMap(QDockWidget):
                                             na_principal, self.isVisible(),
                                             self.config.ler(configuracoes.ATUALIZAR_SOZINHA)):
             return
+        if self._na_equipe:
+            return                      # a lista da equipe vem com a conta (Recarregar)
         self._consultando = True
+        acervo = self._acervo
         try:
-            lista = self.cliente.projetos_se_mudou()
+            lista = self._cliente_de(contas.chave(self._membro, "")).projetos_se_mudou()
         except ErroRede as erro:
             self._log("lista (%s): %s" % (motivo, erro), "Warning")
             return
@@ -1684,8 +1915,10 @@ class PainelForestMap(QDockWidget):
             return
         finally:
             self._consultando = False
-        if lista is None:
+        if lista is None or acervo != self._acervo:     # trocou de acervo no meio do pedido
             return
+        lista = contas.projetos_do_membro(lista, self._membro,
+                                          self.equipe.nome(self._membro) if self._membro is not None else "")
         self._sem_acesso.deu_certo()
         self._lista_carregada = True
         self.projetos = painel_estado.ordenar_projetos(lista)
@@ -1699,6 +1932,9 @@ class PainelForestMap(QDockWidget):
 
     def _atualizar_aviso_vazio(self):
         fechado = QSettings().value(CHAVE_VAZIO_FECHADO, None)
+        if self._acervo is not None:
+            self.aviso_vazio.setVisible(False)
+            return
         mostrar, fechado = painel_estado.aviso_de_vazio(self.projetos, fechado)
         if fechado is None:
             QSettings().remove(CHAVE_VAZIO_FECHADO)
@@ -1764,6 +2000,14 @@ class PainelForestMap(QDockWidget):
         self._atualizar_aviso_vazio()
         _limpar_layout(self.lista_cartoes)
         self._caixas_visiveis = {}
+        self._quadro_filtros.setVisible(not self._na_equipe)
+        self.btn_ordem.setVisible(not self._na_equipe)
+        if self._na_equipe:
+            self._desenhar_equipe()
+            self.lista_cartoes.addStretch(1)
+            if manter_rolagem:
+                QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))
+            return
         ids = set(p.get("id") for p in self.projetos)
         abertos = ponte.projetos_abertos() & ids
         if recalcular or self._mudancas is None:
@@ -1783,6 +2027,8 @@ class PainelForestMap(QDockWidget):
         for p in mostrados:
             self.lista_cartoes.addWidget(self._cartao(p, p["id"] in abertos, hoje))
         self._mostrar_sem_resultado(painel_estado.estado_da_lista(len(self.projetos), len(mostrados), busca, filtro))
+        if self._membro is not None and self._lista_carregada and not self.projetos:
+            self.lista_cartoes.addWidget(_rotulo(textos.EQUIPE_ACERVO_VAZIO, "fmData"))
         self.lista_cartoes.addStretch(1)
         if manter_rolagem:
             QTimer.singleShot(0, lambda: barra.setValue(min(posicao, barra.maximum())))
@@ -1811,7 +2057,8 @@ class PainelForestMap(QDockWidget):
         linha.setSpacing(7)
         linha.addWidget(self._icone_rotulo("sem_projeto.svg" if p.get("sem_projeto") else "pasta.svg"), 0,
                         enum(Qt, "AlignmentFlag", "AlignTop"))
-        linha.addWidget(_rotulo(p.get("nome") or "", "fmNome"), 1)
+        nome_do_cartao = contas.nome_no_qgis(p) if self._na_equipe else p.get("nome") or ""
+        linha.addWidget(_rotulo(nome_do_cartao, "fmNome"), 1)
         manifesto = self.copia.ler_manifesto(pid)
         if painel_estado.mudou(p, manifesto):
             linha.addWidget(_rotulo(textos.CARTAO_MUDOU, "fmMudou", quebra=False), 0,
@@ -2197,7 +2444,7 @@ class PainelForestMap(QDockWidget):
         try:
             hash_local = (self.copia.ler_manifesto(pid) or {}).get("hash") if self.copia.base_valida(pid) else None
             with self._ocupado():
-                dados, etag = self.cliente.baixar_gpkg(pid, hash_local)
+                dados, etag = self._cliente_de(pid).baixar_gpkg(contas.projeto_de(pid), hash_local)
             if dados is not None:
                 self.copia.gravar_base(pid, dados, p.get("nome"), p.get("hash") or etag, _agora_iso())
         except (ErroRede, ErroServidor) as erro:
@@ -2212,13 +2459,14 @@ class PainelForestMap(QDockWidget):
             return False
         return True
 
-    def abrir_projeto(self, p, tabelas=None):
+    def abrir_projeto(self, p, tabelas=None, equipe=None):
         """Baixa (se mudou) e abre. True só se a cópia de trabalho foi refeita.
         0.1.15 I1: `tabelas` = só essas entram no grupo (None = todas)."""
         pid = p["id"]
         nome = p.get("nome") or pid
         if not self._baixar_base(p):
             return False
+        equipe = equipe or ponte.equipe_do_projeto(pid)       # 0.1.16: atualizar mantém o subgrupo
         ponte.fechar_projeto(pid)
         refeita = True
         try:
@@ -2241,8 +2489,9 @@ class PainelForestMap(QDockWidget):
             self._mostrar_aviso(textos.ERRO_ARQUIVO_EM_USO)
             self._desenhar_cartoes()
             return False
-        ponte.abrir_projeto(caminho, nome, pid, estilos["sem_estilo"], tabelas,
-                            configuracoes.estilo_do_qgis(self.config))
+        rotulo = p.get("membro_nome") if equipe else contas.nome_no_qgis(p)
+        ponte.abrir_projeto(caminho, rotulo or nome, pid, estilos["sem_estilo"], tabelas,
+                            configuracoes.estilo_do_qgis(self.config), equipe)
         if estilos["ignoradas"]:
             nomes = dict((c["tabela"], c["nome"]) for c in gpkg.listar_camadas(caminho))
             aviso = textos.aviso_estilo_ignorado([nomes.get(t, t) for t, _m in estilos["ignoradas"]])
@@ -2277,7 +2526,7 @@ class PainelForestMap(QDockWidget):
             pergunta = texto + "\n\n" + textos.ATUALIZAR_MESMO_ASSIM
             if QMessageBox.question(self, textos.NOME, pergunta, sim | nao, nao) != sim:
                 return
-        self._atualizar_situacao_lotes(registro)
+        self._atualizar_situacao_lotes(registro, pid)
         aplicados = [i for i, d in registro.aceitos.items() if d.get("situacao") == "aplicado"]
         # 0.1.15 I1: quem abriu só algumas camadas continua com as mesmas depois de atualizar.
         reabrir = None
@@ -2316,7 +2565,7 @@ class PainelForestMap(QDockWidget):
         pid = p["id"]
         try:
             with self._ocupado():
-                lista = self.cliente.mapas_do_projeto(pid)
+                lista = self._cliente_de(pid).mapas_do_projeto(contas.projeto_de(pid))
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             return
@@ -2392,7 +2641,7 @@ class PainelForestMap(QDockWidget):
             return
         try:
             with self._ocupado():
-                url = self.cliente.url_para_baixar(sha).get("url") or ""
+                url = self._cliente_de(pid).url_para_baixar(sha).get("url") or ""
         except (ErroRede, ErroServidor) as erro:
             self._tratar_erro(erro)
             self._proximo()
@@ -2453,7 +2702,7 @@ class PainelForestMap(QDockWidget):
             if mapas.precisa_converter(r["caminho"]):
                 texto += " · " + textos.MAPA_SERA_GEOTIFF
             estilo_r = painel_estado.ESTILO_PENDENTE
-            pode = marcada = bool(self.tela.envio_ligado)      # decidido: MARCADA para enviar
+            pode = marcada = self._pode_enviar()      # decidido: MARCADA para enviar
         quadro, chk = self._quadro_camada(r["nome"], texto, estilo_r, pode, marcada)
         chk.toggled.connect(self._atualizar_resumo)
         r["checkbox"] = chk
@@ -2504,10 +2753,10 @@ class PainelForestMap(QDockWidget):
                 fim()
                 return
             envio = {"sha256": sha, "tamanho": tamanho, "nome": mapas.nome_do_envio(nome, arquivo),
-                     "tipo": mapas.tipo_do_envio(arquivo), "projeto_id": pid}
+                     "tipo": mapas.tipo_do_envio(arquivo), "projeto_id": contas.projeto_de(pid)}
             try:
                 with self._ocupado():
-                    pedido = self.cliente.pedir_envio(envio)
+                    pedido = self._cliente_de(pid).pedir_envio(envio)
             except NuvemRecusou as recusa:
                 self._mostrar_aviso(textos.NUVEM_RECUSOU.get(recusa.motivo, textos.ERRO_SERVIDOR.format(codigo=403)))
                 fim()
@@ -2534,7 +2783,7 @@ class PainelForestMap(QDockWidget):
                     return
                 try:
                     with self._ocupado():
-                        self.cliente.confirmar_envio(envio, pedido["uploadId"], etags)
+                        self._cliente_de(pid).confirmar_envio(envio, pedido["uploadId"], etags)
                 except NuvemRecusou as recusa:
                     self._mostrar_aviso(textos.NUVEM_RECUSOU.get(recusa.motivo,
                                                                  textos.ERRO_SERVIDOR.format(codigo=403)))
@@ -2569,8 +2818,16 @@ class PainelForestMap(QDockWidget):
         pasta = self._icone_svg("pasta.svg")
         for p in self.projetos:
             if not p.get("sem_projeto"):
-                self.combo_destino.addItem(pasta, p.get("nome") or p["id"], {"projeto_id": p["id"]})
-        self.combo_destino.addItem(self._icone_svg("sem_projeto.svg"), textos.DESTINO_SEM_PROJETO,
+                self.combo_destino.addItem(pasta, contas.nome_no_qgis(p), {"projeto_id": p["id"]})
+        if self._na_equipe:         # 0.1.16: aqui só se muda o que está aberto; projeto novo é no site
+            if self.combo_destino.count() == 0:
+                self.combo_destino.addItem(textos.EQUIPE_ABRIR_ANTES, {"nenhum": True})
+            self._escolher_destino(atual)
+            self.combo_destino.blockSignals(False)
+            return
+        dono = self.equipe.nome(self._membro) if self._membro is not None else ""
+        self.combo_destino.addItem(self._icone_svg("sem_projeto.svg"),
+                                   contas.nome_no_qgis({"nome": textos.DESTINO_SEM_PROJETO, "membro_nome": dono}),
                                    {"sem_projeto": True})
         novos = [g["nome"] for g in self._grupos_novos() if g["estado"] != novo_projeto.NA_CONTA]
         if self._destino_novo and self._destino_novo not in novos:
@@ -2642,15 +2899,21 @@ class PainelForestMap(QDockWidget):
 
     def _destino(self):
         dados = self.combo_destino.currentData()
-        return dict(dados) if dados else {"sem_projeto": True}
+        if dados:
+            return dict(dados)
+        return {"nenhum": True} if self._na_equipe else {"sem_projeto": True}
 
-    @staticmethod
-    def _chave_destino(destino):
+    def _chave_destino(self, destino):
+        """A chave local do destino, já com a conta (0.1.16)."""
         if destino.get("projeto_id"):
             return destino["projeto_id"]
         if destino.get("novo_projeto_nome"):
-            return novo_projeto.chave_destino_novo(destino["novo_projeto_nome"])
-        return "sem_projeto"
+            return contas.chave(self._membro, novo_projeto.chave_destino_novo(destino["novo_projeto_nome"]))
+        return contas.chave(self._membro, "sem_projeto")
+
+    def _projeto_do_destino(self, destino):
+        """O projeto (chave local) a que as mudanças pertencem; None = projeto novo."""
+        return self._chave_destino(destino) if destino.get("projeto_id") or destino.get("sem_projeto") else None
 
     def _ler_envio(self, chave_destino):
         dados = self.copia.ler_envio(chave_destino)
@@ -2679,7 +2942,7 @@ class PainelForestMap(QDockWidget):
         if destino.get("novo_projeto_nome"):
             alvo = painel_estado.PREFIXO_GRUPO_NOVO + self._chave_destino(destino)
         else:
-            alvo = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+            alvo = self._projeto_do_destino(destino)
         saida = []
         for c in ponte.camadas_vetoriais():
             origem = c.customProperty(ponte.PROP_PROJETO) or no_grupo.get(c.id())
@@ -2705,12 +2968,12 @@ class PainelForestMap(QDockWidget):
             linhas.append({"camada": camada, "chave": chave, "resultado": resultado})
         return linhas
 
-    def _atualizar_situacao_lotes(self, registro):
+    def _atualizar_situacao_lotes(self, registro, chave_destino):
         """Pergunta ao servidor como ficaram os lotes ainda abertos (até 10)."""
         with self._ocupado():
             for id_lote in painel_estado.lotes_para_consultar(registro):
                 try:
-                    s = self.cliente.situacao_lote(id_lote)
+                    s = self._cliente_de(chave_destino).situacao_lote(id_lote)
                 except (ErroRede, ErroServidor):
                     return
                 registro.aceitos[id_lote]["situacao"] = situacao_do_lote(s)
@@ -2722,11 +2985,16 @@ class PainelForestMap(QDockWidget):
         if self.tela is None or self.tela.nome != painel_estado.TELA_PRINCIPAL:
             return
         destino = self._destino()
+        if destino.get("nenhum"):
+            self.lista_camadas.addWidget(_rotulo(textos.EQUIPE_ABRIR_ANTES, "fmData"))
+            self.lista_camadas.addStretch(1)
+            self._atualizar_resumo()
+            return
         chave_destino = self._chave_destino(destino)
         estados, registro = self._ler_envio(chave_destino)
-        self._atualizar_situacao_lotes(registro)
+        self._atualizar_situacao_lotes(registro, chave_destino)
         hoje = datetime.date.today()
-        projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+        projeto_destino = self._projeto_do_destino(destino)
         # 0.1.13 D1/E1: camada de outro projeto do ForestMap nem é lida (já está na conta).
         linhas = self._comparar_camadas(self._camadas_do_envio(destino), projeto_destino, estados)
         self._gravar_envio(chave_destino, estados, registro)
@@ -2736,7 +3004,7 @@ class PainelForestMap(QDockWidget):
                                                         aguardando=linha["chave"] in self._falhou)
             n, tipo_geom = ponte.contagem_da_camada(linha["camada"])
             nome = painel_estado.texto_camada_com_contagem(ponte.nome_limpo(linha["camada"]), n, tipo_geom)
-            pode, marcada = painel_estado.marcacao_inicial(self.tela.envio_ligado, r)
+            pode, marcada = painel_estado.marcacao_inicial(self._pode_enviar(), r)
             recusas = None
             if r is not None and r.recusas:
                 recusas = (textos.feicoes_recusadas(len(r.recusas)) + " "
@@ -2771,25 +3039,28 @@ class PainelForestMap(QDockWidget):
         tem = any(m["resultado"].tem_mudancas() for m in marcadas) or bool(rasters)
         n = len(marcadas) + len(rasters)
         self.btn_enviar.setText(textos.botao_enviar(n, tem))
-        self.btn_enviar.setEnabled(bool(n) and tem and bool(self.tela and self.tela.envio_ligado))
+        self.btn_enviar.setEnabled(bool(n) and tem and self._pode_enviar())
 
     def enviar(self):
         marcadas = self._marcadas()
         rasters = self._rasters_marcados()
-        if not (marcadas or rasters) or not self.tela.envio_ligado:
+        destino = self._destino()
+        if not (marcadas or rasters) or not self._pode_enviar() or destino.get("nenhum"):
             return
+        chave_destino = self._chave_destino(destino)
         texto = self._texto_do_resumo(marcadas, rasters)
         recusas = [x.texto() for m in marcadas for x in m["resultado"].recusas]
         if recusas:
             texto += "\n\n" + textos.feicoes_recusadas(len(recusas)) + "\n" + "\n".join(recusas[:10])
+        para_quem = contas.para_quem_vai(chave_destino, self.equipe)
+        if para_quem:                   # 0.1.16 (D-4): de quem é o celular, antes de enviar
+            texto = para_quem + "\n\n" + texto
         sim = enum(QMessageBox, "StandardButton", "Yes")
         nao = enum(QMessageBox, "StandardButton", "No")
         if QMessageBox.question(self, textos.NOME, textos.CONFIRMAR_ENVIO.format(resumo=texto), sim | nao,
                                 nao) != sim:
             return
-        destino = self._destino()
-        chave_destino = self._chave_destino(destino)
-        projeto_destino = destino.get("projeto_id") or ("sem_projeto" if destino.get("sem_projeto") else None)
+        projeto_destino = self._projeto_do_destino(destino)
         if not marcadas:
             self._enfileirar_rasters(rasters, projeto_destino, chave_destino)
             self._calcular_envio()
@@ -2806,13 +3077,16 @@ class PainelForestMap(QDockWidget):
             return [lin["resultado"] for lin in self._comparar_camadas(camadas, projeto_destino, estados)]
 
         with self._ocupado():
-            resultado = enviar_mudancas(self.cliente, comparar_tudo, destino, self.computador, estados, registro,
-                                        _agora_local_iso)
+            resultado = enviar_mudancas(self._cliente_de(chave_destino), comparar_tudo,
+                                        contas.destino_para_o_servidor(destino), self.computador, estados,
+                                        registro, _agora_local_iso)
         self._gravar_envio(chave_destino, estados, registro)
         chaves = set(m["chave"] for m in marcadas)
         if resultado.completo:
             self._falhou -= chaves
-            self._mensagem(textos.ENVIO_OK, "Success")
+            membro = contas.conta_de(chave_destino)
+            self._mensagem(textos.ENVIO_OK if membro is None or self.equipe is None
+                           else textos.ENVIO_OK_MEMBRO.format(membro=self.equipe.nome(membro)), "Success")
             QTimer.singleShot(0, lambda: self.consultar_lista(painel_estado.MOTIVO_DEPOIS_ENVIO))
             self._log("lotes aceitos: %d (repetidos: %d)" % (len(resultado.aceitos), len(resultado.repetidos)))
         else:
@@ -2833,6 +3107,8 @@ class PainelForestMap(QDockWidget):
     def destinos_do_atalho(self):
         grupos = [g for g in self._grupos_novos() if g["estado"] != novo_projeto.NA_CONTA]
         projetos = self.projetos if self._lista_carregada else []
+        if self._na_equipe:
+            return [(contas.nome_no_qgis(p), {"projeto_id": p["id"]}) for p in projetos]
         return painel_estado.destinos_do_atalho(projetos, grupos)
 
     def _camada_aceita(self, id_da_camada):

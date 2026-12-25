@@ -28,6 +28,8 @@ PROP_TABELA = "forestmap/tabela"
 PROP_PROTEGIDA = "forestmap/protegida"
 PROP_FM_LAYER = "forestmap/fm_layer_id"
 # 0.1.14 N1: o grupo de um "Novo projeto" (ainda não na conta). Ficam no .qgz salvo.
+# 0.1.16: o grupo "Fazenda Exemplo · Equipe", com um subgrupo por membro.
+PROP_EQUIPE = "forestmap/projeto_da_equipe"
 PROP_NOVO_NOME = "forestmap/novo_nome"
 PROP_NOVO_CHAVE = "forestmap/novo_chave"
 
@@ -83,13 +85,47 @@ def _camada_do_gpkg(caminho_gpkg, c, projeto_id, sem_estilo, estilo_qgis):
     return camada
 
 
-def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=(), tabelas=None, estilo_qgis=False):
+def _grupos(no):
+    """Todos os grupos da árvore, de qualquer nível (o findGroups do QGIS 3.0 só vê o primeiro)."""
+    for filho in no.children():
+        if QgsLayerTree.isGroup(filho):
+            yield filho
+            for neto in _grupos(filho):
+                yield neto
+
+
+def equipe_do_projeto(projeto_id):
+    """(id, nome) do projeto da equipe em cujo grupo este acervo está aberto, ou None."""
+    grupo = grupo_do_projeto(projeto_id)
+    pai = grupo.parent() if grupo is not None else None
+    if pai is None or not pai.customProperty(PROP_EQUIPE):
+        return None
+    return pai.customProperty(PROP_EQUIPE), pai.name()
+
+
+def _grupo_da_equipe(equipe):
+    chave, rotulo = equipe
+    raiz = QgsProject.instance().layerTreeRoot()
+    for grupo in _grupos(raiz):
+        if grupo.customProperty(PROP_EQUIPE) == chave:
+            return grupo
+    grupo = raiz.insertGroup(0, rotulo)
+    grupo.setCustomProperty(PROP_EQUIPE, chave)
+    return grupo
+
+
+def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=(), tabelas=None, estilo_qgis=False,
+                  equipe=None):
     """`sem_estilo`: tabelas sem simbologia na cópia de trabalho (S1: a que não era
     segura foi apagada antes de abrir) -> recebem o estilo padrão do plugin.
-    0.1.15 I1: `tabelas` = só essas entram no grupo (None = todas); a cópia continua inteira."""
+    0.1.15 I1: `tabelas` = só essas entram no grupo (None = todas); a cópia continua inteira.
+    0.1.16: `equipe` = (id, rótulo do grupo) -> o acervo vira um subgrupo (`nome_projeto` é
+    então o nome do membro)."""
     projeto = QgsProject.instance()
-    raiz = projeto.layerTreeRoot()
-    grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
+    if equipe is None:
+        grupo = projeto.layerTreeRoot().insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome_projeto))
+    else:
+        grupo = _grupo_da_equipe(equipe).addGroup(nome_projeto)
     grupo.setCustomProperty(PROP_PROJETO, projeto_id)
     abertas = []
     for c in gpkg.ordem_desenho(gpkg.listar_camadas(caminho_gpkg)):
@@ -106,7 +142,7 @@ def abrir_projeto(caminho_gpkg, nome_projeto, projeto_id, sem_estilo=(), tabelas
 
 # ---- 0.1.15 I1: camadas do grupo, visibilidade, aproximar --------------------------------
 def grupo_do_projeto(projeto_id):
-    for grupo in QgsProject.instance().layerTreeRoot().findGroups():
+    for grupo in _grupos(QgsProject.instance().layerTreeRoot()):
         if grupo.customProperty(PROP_PROJETO) == projeto_id:
             return grupo
     return None
@@ -215,30 +251,24 @@ def fechar_projeto(projeto_id):
             camada.rollBack()
         projeto.removeMapLayer(camada.id())
     raiz = projeto.layerTreeRoot()
-    for grupo in list(raiz.findGroups()):
-        if grupo.customProperty(PROP_PROJETO) == projeto_id:
-            # 0.1.11: camada da pessoa posta no grupo (ex.: imagem para enviar) não
-            # some ao atualizar: sai para a raiz antes de o grupo ser tirado.
-            for no in list(grupo.findLayers()):
-                camada = no.layer()
-                if camada is not None and not camada.customProperty(PROP_PROJETO):
-                    raiz.insertLayer(0, camada)
-            raiz.removeChildNode(grupo)
+    for grupo in [g for g in _grupos(raiz) if g.customProperty(PROP_PROJETO) == projeto_id]:
+        # 0.1.11: camada da pessoa posta no grupo (ex.: imagem para enviar) não
+        # some ao atualizar: sai para a raiz antes de o grupo ser tirado.
+        for no in list(grupo.findLayers()):
+            camada = no.layer()
+            if camada is not None and not camada.customProperty(PROP_PROJETO):
+                raiz.insertLayer(0, camada)
+        pai = grupo.parent() or raiz
+        pai.removeChildNode(grupo)
+        if pai.customProperty(PROP_EQUIPE) and not pai.children():
+            (pai.parent() or raiz).removeChildNode(pai)
 
 
 # ---- 0.1.14: grupo do "Novo projeto" ------------------------------------------------
-def _grupos(no):
-    for filho in no.children():
-        if QgsLayerTree.isGroup(filho):
-            yield filho
-            for neto in _grupos(filho):
-                yield neto
-
-
-def criar_grupo_novo(nome, chave):
+def criar_grupo_novo(nome, chave, rotulo=None):
     """Cria (vazio, no topo da árvore) o grupo "ForestMap — <nome>" do projeto novo."""
     raiz = QgsProject.instance().layerTreeRoot()
-    grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=nome))
+    grupo = raiz.insertGroup(0, textos.GRUPO_CAMADAS.format(projeto=rotulo or nome))
     grupo.setCustomProperty(PROP_NOVO_NOME, nome)
     grupo.setCustomProperty(PROP_NOVO_CHAVE, chave)
     return grupo

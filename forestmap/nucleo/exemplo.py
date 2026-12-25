@@ -151,12 +151,35 @@ def mapas_de_exemplo(servidor, projeto_id="demo-fazenda"):
                             [("original", b"%PDF-1.4 demonstracao")], na_nuvem=False)
 
 
+MEMBROS = [("demo-membro-joao-0001A", "João Silva", 21, (17, 1, 4, 0, 0), 0.0),
+           ("demo-membro-maria-002A", "Maria Souza", 22, (17, 2, 0, 0, 0), 0.03)]
+
+
+def equipe_de_exemplo(servidor, pasta, hoje):
+    """0.1.16 (modo Equipe): dois membros com o MESMO projeto da equipe, um deles com um
+    projeto próprio também, como na conta de verdade."""
+    projeto = "demo-da-equipe"
+    for i, (membro, nome, semente, (np_, nt, na, npa, nar), dx) in enumerate(MEMBROS):
+        acervo = servidor.adicionar_membro(membro, nome)
+        ids = [(projeto, "Fazenda Exemplo")] + ([("demo-talhao-novo", "Talhão 12 — Inventário")] if i == 0 else [])
+        for pid, titulo in ids:
+            caminho = os.path.join(pasta, "%s-%s.gpkg" % (membro, pid))
+            gpkg.gravar_gpkg(caminho, camadas_exemplo(semente, np_, nt, na, npa, nar, dx))
+            acervo.adicionar_projeto({
+                "id": pid, "nome": titulo, "atualizado_em": "%sT17:31:00" % hoje.isoformat(),
+                "aparelho": "Galaxy A11", "sem_projeto": False,
+                "contagens": {"pontos": np_, "trilhas": nt, "areas": na, "parcelas": npa, "arvores": nar},
+            }, _ler_bytes(caminho))
+    servidor.projetos_da_equipe = [{"id": projeto, "nome": "Fazenda Exemplo", "membros": [m[0] for m in MEMBROS]}]
+
+
 def preparar(servidor, pasta, hoje=None):
     """Grava os .gpkg de exemplo em `pasta` e cadastra no servidor falso.
     P1c O-3: se a pasta já tem o servidor guardado (religou o plugin), retoma ele."""
     hoje = hoje or datetime.date.today()
     if not os.path.isdir(pasta):
         os.makedirs(pasta)
+    equipe_de_exemplo(servidor, pasta, hoje)
     if _carregar_estado(servidor, pasta):
         servidor.conta.update({"nome": "Conta de Demonstração", "email": "demo@example.com"})
         mapas_de_exemplo(servidor)
@@ -178,6 +201,8 @@ def preparar(servidor, pasta, hoje=None):
 def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
     """Como se o celular tivesse sincronizado: aplica os lotes e muda o .gpkg."""
     servidor.aplicar_todos()
+    for acervo in servidor.acervos.values():
+        acervo.aplicar_todos()
     servidor.celular_importa_pedidos()      # 0.1.11: imagens enviadas pelo QGIS entram no projeto
     criar_projetos_novos(servidor, pasta, agora_iso)    # 0.1.14: o "Novo projeto" chega à conta
     for pid, nome, semente, (np_, nt, na, npa, nar), dias, hora, dx in PROJETOS:

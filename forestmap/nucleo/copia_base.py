@@ -6,6 +6,7 @@
     <raiz>/projetos/<projeto>/<nome>.gpkg      cópia de trabalho (aberta no QGIS)
     <raiz>/projetos/<projeto>/manifesto.json   hash, nome, quando baixou
     <raiz>/projetos/<projeto>/envio.json       estado das camadas e registro de lotes
+    <raiz>/contas/<membro>/projetos/<projeto>/…  o mesmo, do acervo de um membro (0.1.16)
 
 A raiz quem dá é a ponte (pasta do perfil); aqui só caminhos e arquivos.
 """
@@ -17,7 +18,10 @@ import os
 import re
 import shutil
 
+from . import contas
+
 VERSAO_MANIFESTO = 1
+PASTA_DAS_CONTAS = "contas"
 _NOME_BASE = re.compile(r"^base-[0-9a-f]{16}\.gpkg$")
 
 
@@ -91,7 +95,11 @@ class CopiaBase(object):
         self.raiz = raiz
 
     def pasta(self, projeto_id):
-        return os.path.join(self.raiz, "projetos", nome_seguro(projeto_id))
+        """A pasta da própria conta é a de sempre; a do membro fica à parte (0.1.16): o
+        projeto da equipe tem o mesmo id em várias contas."""
+        membro, projeto = contas.separar(projeto_id)
+        raiz = self.raiz if membro is None else os.path.join(self.raiz, PASTA_DAS_CONTAS, membro)
+        return os.path.join(raiz, "projetos", nome_seguro(projeto))
 
     def caminho_base(self, projeto_id):
         """O arquivo da base tem o hash no nome (base-<hash>.gpkg): uma base nova

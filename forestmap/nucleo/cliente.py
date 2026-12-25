@@ -15,6 +15,8 @@ from urllib.parse import quote
 from .lote import montar_lotes, registrar_aceite
 
 PREFIXO = "/qgis"
+CABECALHO_DO_MEMBRO = "X-ForestMap-Membro"
+CABECALHO_DA_CONTA = "x-forestmap-conta"
 TEMPO_PADRAO = 30
 TEMPO_DOWNLOAD = 120
 MARGEM_RENOVAR = 60   # renova a chave de acesso 1 min antes de vencer
@@ -70,6 +72,16 @@ class SemAcesso(ErroServidor):
         return self.dados.get("estado", "fechado")
 
 
+class SemPermissaoDaEquipe(ErroServidor):
+    """0.1.16: o acervo do membro não abre mais (saiu da equipe, contrato acabado, sem o
+    Profissional). Não é a própria conta: volta para "Minha conta", nunca à tela C."""
+
+
+class ContaErrada(ErroServidor):
+    """0.1.16: a resposta não veio da conta pedida (servidor antigo ignora o cabeçalho e
+    devolveria a PRÓPRIA conta). Nada dela é usado."""
+
+
 class GrandeDemais(ErroServidor):
     pass
 
@@ -119,13 +131,22 @@ class CofreMemoria(object):
 
 # ---- cliente ------------------------------------------------------------------------
 class Cliente(object):
-    def __init__(self, transporte, cofre, versao_plugin, versao_qgis, relogio=time.time):
+    def __init__(self, transporte, cofre, versao_plugin, versao_qgis, relogio=time.time, membro=None):
+        self.membro = membro          # 0.1.16: None = a própria conta
         self.transporte = transporte
         self.cofre = cofre
         self.versao_plugin = versao_plugin
         self.versao_qgis = versao_qgis
         self.relogio = relogio
         self.marca_projetos = None    # 0.1.11 L1: a ETag da última lista recebida
+
+    def para_membro(self, membro):
+        """0.1.16: o mesmo acesso (mesmas chaves), aberto no acervo de `membro`."""
+        return Cliente(self.transporte, self.cofre, self.versao_plugin, self.versao_qgis, self.relogio, membro)
+
+    def _conferir_conta(self, resposta):
+        if self.membro is not None and resposta.cabecalhos.get(CABECALHO_DA_CONTA) != self.membro:
+            raise ContaErrada(resposta.codigo, {"erro": "conta"})
 
     # ---- baixo nível --------------------------------------------------------
     def _cabecalhos(self, chave=None, extra=None):
@@ -148,6 +169,8 @@ class Cliente(object):
                aceitar=(200, 202)):
         corpo = None
         cab_extra = dict(extra or {})
+        if self.membro is not None:
+            cab_extra[CABECALHO_DO_MEMBRO] = self.membro
         if dados is not None:
             corpo = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             cab_extra["Content-Type"] = "application/json"
@@ -160,6 +183,7 @@ class Cliente(object):
                 continue
             break
         if resposta.codigo in aceitar:
+            self._conferir_conta(resposta)
             return resposta
         if resposta.codigo == 401:
             if autenticado:
@@ -168,6 +192,8 @@ class Cliente(object):
         dados = resposta.json()
         if resposta.codigo == 413 and dados.get("erro") == "fila_cheia":
             raise FilaCheia(413, dados)
+        if self.membro is not None and resposta.codigo == 403 and dados.get("erro") not in MOTIVOS_DA_NUVEM:
+            raise SemPermissaoDaEquipe(403, dados)
         classe = ERROS_POR_CODIGO.get(resposta.codigo, ErroServidor)
         raise classe(resposta.codigo, dados)
 

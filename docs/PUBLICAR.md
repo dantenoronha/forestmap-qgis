@@ -1,6 +1,12 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.15 PRONTA** (17/12/2026): painel mais interativo (cards que mostram as
+Estado: **0.1.16 PRONTA** (24/12/2026), NÃO publicada: seletor "Acervo de" do modo Equipe
+(só aparece para quem administra uma equipe). Zip:
+`Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.16.zip`. Ordem: **depois** do servidor, da loja
+e do site da 1.209.0 (sem o servidor novo o seletor não aparece e nada muda). O commit está
+só no repositório local: o GitHub deste plugin é público e o envio fica para o ok do dono.
+
+Antes: **0.1.15 PRONTA** (17/12/2026): painel mais interativo (cards que mostram as
 camadas, menu ⋮ do projeto, filtros e ordem, Configurações, "Enviar ao ForestMap" no
 clique direito e arrastar a camada até o projeto, consertos visuais). Zip:
 `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.15.zip`; o **Cowork** sobe a 0.1.15 no lugar

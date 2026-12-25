@@ -63,8 +63,9 @@ def test_f4_ocupado_libera_no_finally():
 
 
 def test_f4_pedidos_curtos_passam_pelo_ocupado():
-    for chamada in ("self.conta = self.cliente.conta()", "self.cliente.projetos()",
-                    "self.cliente.baixar_gpkg(pid, hash_local)", "enviar_mudancas(self.cliente"):
+    for chamada in ("self.conta = self.cliente.conta()", "lista = self._lista_do_acervo()",
+                    "self._cliente_de(pid).baixar_gpkg(contas.projeto_de(pid), hash_local)",
+                    "enviar_mudancas(self._cliente_de(chave_destino)"):
         antes = PAINEL[:PAINEL.index(chamada)]
         ultima = antes.rstrip().splitlines()[-1].strip()
         assert ultima.startswith("with self._ocupado():") or "_ocupado" in antes[-200:], chamada

@@ -436,3 +436,28 @@ mapa" para o celular, que recebe o aviso e importa no projeto.
 - Remover o raster no QGIS não apaga nada no app (não há rota de remover mapa).
 - Os mapas baixados ficam em `forestmap_dados/mapas/<sha256><ext>` no perfil do QGIS
   (o `.zip` da imagem desempacotado em `forestmap_dados/mapas/<sha256>/`).
+
+## 11. Modo Equipe (servidor 1.209, plugin 0.1.16)
+
+`GET /qgis/conta` traz `equipe` só para quem administra uma equipe (nos outros casos o campo
+não vem, e o painel fica igual a antes):
+
+```json
+"equipe": {
+  "empresa": "Equipe Exemplo",
+  "estado": "liberado",
+  "membros": [{ "id": "<22 caracteres>", "nome": "João Silva" }],
+  "projetos": [{ "id": "<id do projeto>", "nome": "Fazenda Exemplo", "membros": ["<id>"] }]
+}
+```
+
+- `estado`: `liberado` (abre e envia), `soBaixar` (contrato terminado: só abre e baixa) ou
+  `so_profissional`. É o da EMPRESA; o plano do membro não entra na conta.
+- Acervo de um membro: as MESMAS rotas de projetos, mapas, arquivos e lotes, com o cabeçalho
+  `X-ForestMap-Membro: <id>`. A resposta traz `X-ForestMap-Conta: <id>`; se não trouxer, ou
+  trouxer outro, o plugin não usa nada dela (`ContaErrada`). `conta`, `renovar` e
+  `desconectar` nunca levam o cabeçalho.
+- Recusa: `403 { "erro": "sem_permissao" }`, igual para membro que não existe, saiu ou é de
+  outra equipe. O painel volta para "Minha conta" com aviso; a própria conta segue normal.
+- O projeto da equipe tem o MESMO `projeto_id` na conta de cada membro. Dentro do plugin a
+  chave é `eq:<membro>:<projeto>`; no servidor só entra o id de verdade.

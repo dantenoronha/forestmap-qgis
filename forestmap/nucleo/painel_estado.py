@@ -9,7 +9,7 @@ import datetime
 import re
 import unicodedata
 
-from . import textos
+from . import contas, textos
 from .lote import resumo
 
 TELA_A = "A"                  # primeira vez / desconectado
@@ -402,6 +402,8 @@ def endereco_web(projeto):
     #projetos/sem-projeto). Sem id = a /conta. PURA."""
     from urllib.parse import quote
     projeto = projeto or {}
+    if contas.conta_de(projeto.get("id")) is not None:
+        return URL_CONTA + "#equipe"      # 0.1.16: o acervo do membro abre pela Equipe do site
     if projeto.get("sem_projeto") or projeto.get("id") == ID_SEM_PROJETO:
         return URL_CONTA + "#projetos/" + ID_SEM_PROJETO_NO_SITE
     pid = str(projeto.get("id") or "").strip()
@@ -510,7 +512,7 @@ def camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada):
     """E1: camada aberta de um projeto que NÃO existe mais na conta (apagado no app).
     Só com a lista carregada do servidor (lista vazia por erro de rede não libera nada).
     "sem_projeto" existe sempre. PURA."""
-    if (not projeto_da_camada or projeto_da_camada == ID_SEM_PROJETO or not lista_carregada
+    if (not projeto_da_camada or contas.projeto_de(projeto_da_camada) == ID_SEM_PROJETO or not lista_carregada
             or str(projeto_da_camada).startswith(PREFIXO_GRUPO_NOVO)):
         return False
     return projeto_da_camada not in set(ids_projetos_da_conta or ())
@@ -523,6 +525,10 @@ def camada_entra_no_envio(projeto_da_camada, projeto_destino, ids_projetos_da_co
     enviar duplicaria), exceto se o projeto de origem foi apagado da conta (E1)."""
     if not projeto_da_camada or projeto_da_camada == projeto_destino:
         return True
+    # 0.1.16: camada do acervo de OUTRA conta nunca vai para esta (a lista na tela é de
+    # uma conta só: não achar o projeto nela não quer dizer que ele foi apagado).
+    if not contas.mesma_conta(projeto_da_camada, projeto_destino):
+        return False
     return camada_orfa(projeto_da_camada, ids_projetos_da_conta, lista_carregada)
 
 

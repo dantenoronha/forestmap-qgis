@@ -63,14 +63,17 @@ def test_m3_servico_online_nunca_aparece_e_raster_marcado():
     assert "mapas.enviavel(" in linhas
     assert "if not pode and motivo != mapas.MOTIVO_GRANDE_DEMAIS:\n                continue" in linhas
     desenho = _funcao(PAINEL, "_desenhar_raster")
-    assert "pode = marcada = bool(self.tela.envio_ligado)" in desenho
+    assert "pode = marcada = self._pode_enviar()" in desenho
+    assert "return bool(self.tela.envio_ligado)" in _funcao(PAINEL, "_pode_enviar")
     assert "textos.MAPA_SERA_GEOTIFF" in desenho and "textos.MAPA_GRANDE_DEMAIS" in desenho
 
 
 def test_m3_envio_converte_e_sobe_em_partes_em_segundo_plano():
     envio = _funcao(PAINEL, "_enviar_raster")
     assert "mapas_qgis.converter_para_geotiff(" in envio and "enviar_partes(" in envio
-    assert "self.cliente.pedir_envio(" in envio and "self.cliente.confirmar_envio(" in envio
+    # 0.1.16: pela conta da CHAVE, nunca pela que está escolhida na tela
+    assert "self._cliente_de(pid).pedir_envio(" in envio and "self._cliente_de(pid).confirmar_envio(" in envio
+    assert "self.cliente." not in envio and "self.cliente." not in _funcao(PAINEL, "_baixar_mapa")
     assert "except NuvemRecusou" in envio and envio.count("self._em_segundo_plano(") == 2
     assert "COMPRESS=DEFLATE" in PONTE
 

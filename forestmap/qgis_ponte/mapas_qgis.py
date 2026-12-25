@@ -20,7 +20,7 @@ from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from ..nucleo import mapas, textos
 from ..nucleo.cliente import ErroRede
 from ..nucleo.transferencia import Cancelado
-from .camadas import PROP_PROJETO
+from .camadas import PROP_PROJETO, grupo_do_projeto
 from .compat import enum, executar
 
 PROP_MAPA_SHA = "forestmap/mapa_sha"
@@ -163,13 +163,6 @@ def converter_para_geotiff(origem, destino):
 
 
 # ---- camadas -----------------------------------------------------------------------------------
-def grupo_do_projeto(projeto_id):
-    for grupo in QgsProject.instance().layerTreeRoot().findGroups():
-        if grupo.customProperty(PROP_PROJETO) == projeto_id:
-            return grupo
-    return None
-
-
 def _grupo_mapas(grupo_projeto, criar):
     for filho in grupo_projeto.children():
         if hasattr(filho, "findLayers") and filho.customProperty(PROP_GRUPO_MAPAS):

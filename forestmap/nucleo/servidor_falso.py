@@ -196,6 +196,10 @@ class ServidorFalso(object):
         self.tamanho_da_parte = 32 * 1024 * 1024
         self.falhar_partes = 0        # as próximas N partes (PUT) caem pela rede
         self.rota_de_mapas = True     # False = servidor antigo (404 nas rotas novas)
+        # 0.1.16 (modo Equipe): {id do membro: ServidorFalso} e os projetos da empresa
+        self.acervos = {}
+        self.projetos_da_equipe = []  # [{id, nome, membros: [ids]}]
+        self.equipe = None            # {"empresa", "estado"}; None = não administra equipe
 
     # ---- controles dos testes/demonstração -------------------------------------
     def falhar_proximos(self, n=1):
@@ -267,12 +271,38 @@ class ServidorFalso(object):
         self.manifestos[projeto_id] = sorted(atuais + [mapa], key=lambda m: m["mapaId"])
         return mapa
 
+    def adicionar_membro(self, membro, nome):
+        """O acervo de um membro: outra conta, com os projetos dela. -> ServidorFalso"""
+        self.equipe = self.equipe or {"empresa": "Equipe Exemplo", "estado": "liberado"}
+        outra = ServidorFalso(self.relogio)
+        outra.conta["nome"] = nome
+        self.acervos[membro] = outra
+        return outra
+
+    def _equipe_para_o_plugin(self):
+        return dict(self.equipe, membros=[{"id": m, "nome": a.conta["nome"]} for m, a in self.acervos.items()],
+                    projetos=[dict(p) for p in self.projetos_da_equipe])
+
+    def _no_acervo_do_membro(self, membro, rota, pedido, cab):
+        """Como o servidor: só as rotas da tabela, a mesma recusa para tudo, o estado é o
+        da EMPRESA e a resposta diz de quem é a conta."""
+        permitida = re.match(r"^/(projetos(/[^/]+/(gpkg|mapas))?|lotes(/[^/]+)?|arquivos/[a-z-]+)$", rota)
+        acervo = self.acervos.get(membro)
+        if not self.equipe or not permitida or acervo is None:
+            return _erro(403, erro="sem_permissao")
+        resposta = acervo._rotas_da_conta(rota, pedido, cab, self.equipe["estado"], "")
+        resposta.cabecalhos["x-forestmap-conta"] = membro
+        return resposta
+
     def _uso(self):
         return sum(len(d) for d in self.blobs.values())
 
     def ler_url(self, url):
         """O que o armazenamento devolveria para a url curta de baixar."""
         m = re.match(r"^falso://arquivo/([0-9a-f]{64})$", url or "")
+        for acervo in self.acervos.values():
+            if m and m.group(1) not in self.blobs and m.group(1) in acervo.blobs:
+                return acervo.blobs[m.group(1)]
         if not m or m.group(1) not in self.blobs:
             raise ErroRede("url de arquivo inválida (simulada)")
         return self.blobs[m.group(1)]
@@ -283,6 +313,9 @@ class ServidorFalso(object):
             self.falhar_partes -= 1
             raise ErroRede("parte perdida (simulada)")
         m = re.match(r"^falso://envio/([A-Za-z0-9_-]+)/(\d+)$", url or "")
+        for acervo in self.acervos.values():
+            if m and m.group(1) in acervo.envios:
+                return acervo.receber_parte(url, dados)
         if not m or m.group(1) not in self.envios:
             raise ErroRede("url de envio inválida (simulada)")
         etag = hashlib.sha256(dados).hexdigest()[:32]
@@ -338,12 +371,20 @@ class ServidorFalso(object):
         auth = self._autenticar(cab)
         if auth is None:
             return _erro(401, erro="chave_vencida")
-        estado = self.conta["estado"]
+        membro = cab.get("x-forestmap-membro")
+        if membro is not None:
+            return self._no_acervo_do_membro(membro, rota, pedido, cab)
+        computador = self._conexoes.get(auth["conexao"], {}).get("computador") or ""
+        return self._rotas_da_conta(rota, pedido, cab, self.conta["estado"], computador)
+
+    def _rotas_da_conta(self, rota, pedido, cab, estado, computador):
         if rota == "/conta":
             if pedido.metodo != "GET":
                 return _erro(405, erro="metodo")
             dados = dict(self.conta)
-            dados["computador"] = self._conexoes.get(auth["conexao"], {}).get("computador") or ""
+            dados["computador"] = computador
+            if self.equipe and estado != "fechado":
+                dados["equipe"] = self._equipe_para_o_plugin()
             return _ok(dados)
         if rota == "/projetos":
             if pedido.metodo != "GET":

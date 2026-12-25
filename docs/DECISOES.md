@@ -353,3 +353,16 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     contagens_por_filtro, com_mudancas, linhas_de_camadas, tabelas_escolhidas,
     tabelas_para_reabrir, somar_extensoes, itens_do_menu, endereco_web,
     pode_enviar_ao_forestmap, destinos_do_atalho, aplicar_preparo, ids_do_arrasto).
+49. **(0.1.16, dono 24/12/2026) Modo Equipe.** Mockup `Mockup_ForestMap_Equipe` (E9). Seletor
+    "Acervo de" no alto da aba Projetos: Minha conta, Projetos da equipe e cada membro; só
+    aparece quando o servidor diz que a conta administra uma equipe, e começa sempre em Minha
+    conta. A conta vai DENTRO da chave do projeto (`eq:<membro>:<projeto>`), que é o que as
+    camadas, as cópias e o registro do envio guardam: assim nada de um cai em cima do de
+    outro, e o envio usa a conta da chave, nunca a que está escolhida na tela. Cópias do
+    membro em `<raiz>/contas/<membro>/projetos/<projeto>`; a pasta de antes é a da própria
+    conta e não muda de lugar. Camada do acervo de outra conta nunca aparece na aba Enviar
+    (sem isso ela pareceria de um projeto apagado, E1). "Projetos da equipe" abre a cópia de
+    cada membro num grupo "<projeto> · Equipe" com um subgrupo por membro; a que já está aberta
+    fica como está. Ali não há projeto novo nem "Sem projeto": criar projeto da equipe é no
+    site. A confirmação do envio diz para o celular de quem vai. Quem usa o plugin precisa do
+    Profissional; o membro não. Trilha e inventário continuam só leitura.
