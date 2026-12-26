@@ -62,7 +62,7 @@ def camadas_exemplo(semente, n_pontos, n_trilhas, n_areas, n_parcelas, n_arvores
                "atributos": _attrs("Ponto %d" % (i + 1), quando, "média do GPS")} for i in range(n_pontos)]
     rnd = random.Random(semente * 10 + 2)  # nosec B311
     trilhas = [{"geom": _trilha(rnd, x0 + 0.002 * i, y0 + 0.001, 25),
-                "atributos": _attrs("Trilha %d" % (i + 1), quando, "gravada pelo GPS")} for i in range(n_trilhas)]
+                "atributos": _attrs("Caminho %d" % (i + 1), quando, "gravado pelo GPS")} for i in range(n_trilhas)]
     areas = [{"geom": _quadrado(x0 + 0.004 * i, y0 + 0.004, 0.003),
               "atributos": _attrs("Área %d" % (i + 1), quando)} for i in range(n_areas)]
     parcelas = [{"geom": _quadrado(x0 + 0.0045 * i + 0.001, y0 + 0.0045, 0.0004),
@@ -77,7 +77,7 @@ def camadas_exemplo(semente, n_pontos, n_trilhas, n_areas, n_parcelas, n_arvores
     saida = [
         {"tabela": "pontos", "nome": "Pontos", "tipo": "POINT", "feicoes": pontos,
          "qml": gpkg.QML_PONTO.format(cor=COR_PONTO, tamanho="2.2")},
-        {"tabela": "trilhas", "nome": "Trilhas", "tipo": "LINESTRING", "feicoes": trilhas, "protegida": True,
+        {"tabela": "trilhas", "nome": "Caminhos", "tipo": "LINESTRING", "feicoes": trilhas, "protegida": True,
          "qml": gpkg.QML_LINHA.format(cor=COR_TRILHA)},
         {"tabela": "areas", "nome": "Áreas", "tipo": "POLYGON", "feicoes": areas,
          "qml": gpkg.QML_AREA.format(cor=COR_AREA, borda=BORDA_AREA)},
@@ -219,7 +219,7 @@ def simular_celular(servidor, pasta, projeto_id="demo-fazenda", agora_iso=None):
     _salvar_estado(servidor, pasta)
 
 
-_TABELA_DO_TIPO = {"Point": ("pontos", "Pontos", "POINT"), "LineString": ("trilhas", "Trilhas", "LINESTRING"),
+_TABELA_DO_TIPO = {"Point": ("pontos", "Pontos", "POINT"), "LineString": ("trilhas", "Caminhos", "LINESTRING"),
                    "Polygon": ("areas", "Áreas", "POLYGON")}
 
 

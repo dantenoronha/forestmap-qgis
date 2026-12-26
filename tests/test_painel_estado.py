@@ -47,7 +47,7 @@ def test_datas():
 
 def test_contagens_na_ordem_do_mockup():
     c = {"pontos": 14, "trilhas": 2, "areas": 3, "parcelas": 3, "arvores": 126, "linhas": 0}
-    assert pe.texto_contagens(c) == "14 pontos · 2 trilhas · 3 áreas · 3 parcelas · 126 árvores"
+    assert pe.texto_contagens(c) == "14 pontos · 2 caminhos · 3 áreas · 3 parcelas · 126 árvores"
     assert pe.texto_contagens({"pontos": 1, "arvores": 1}) == "1 ponto · 1 árvore"
 
 
@@ -295,7 +295,7 @@ def test_0_1_14_data_do_cartao_com_e_sem_aparelho():
 
 def test_0_1_14_linha_de_contagens_com_icones():
     itens = pe.itens_de_contagem({"pontos": 44, "linhas": 3, "areas": 1, "trilhas": 2, "arvores": 0})
-    assert itens == [("ponto", "44 pontos"), ("linha", "3 linhas"), (None, "2 trilhas"), ("area", "1 área")]
+    assert itens == [("ponto", "44 pontos"), ("linha", "3 linhas"), (None, "2 caminhos"), ("area", "1 área")]
     assert pe.itens_de_contagem({"pontos": 0, "areas": 0}) == []            # nunca "0 pontos"
     assert pe.itens_de_contagem(None) == []
     assert pe.itens_de_contagem({"pontos": "x", "parcelas": 1}) == [(None, "1 parcela")]

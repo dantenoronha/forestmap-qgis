@@ -68,7 +68,7 @@ def test_sobre_fala_do_cofre_do_profissional_e_do_que_abre():
     assert "assinatura ativa" not in s
     assert "plano Profissional" in s and "teste grátis do Profissional" in s
     assert "cofre do próprio sistema" in s and "Nenhuma senha é digitada no QGIS" in s
-    assert "pontos, linhas, áreas, trilhas, parcelas e árvores do inventário" in s
+    assert "pontos, linhas, áreas, caminhos, parcelas e árvores do inventário" in s
     assert "só para leitura" in s and "forestmapgeo.com.br" in s and "depois que você" in s
     assert "{versao}" in s
 

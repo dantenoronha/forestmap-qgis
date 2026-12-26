@@ -3,11 +3,11 @@
 Plugin do QGIS que liga o computador à conta ForestMap:
 
 - **Meus projetos** — abre no QGIS os projetos que o app ForestMap sincronizou
-  (pontos, linhas, áreas, trilhas, parcelas e árvores do inventário), com as
+  (pontos, linhas, áreas, caminhos, parcelas e árvores do inventário), com as
   cores do app. Os mapas do projeto (GeoPDF, GeoTIFF, imagens de satélite e
   relevo) abrem no QGIS só para leitura.
 - **Enviar ao celular** — manda de volta só as mudanças (criar, alterar,
-  apagar) das camadas editáveis. Trilhas gravadas e inventário chegam só para
+  apagar) das camadas editáveis. Caminhos gravados e inventário chegam só para
   leitura e nunca são enviados. Uma imagem (GeoTIFF ou GeoPDF) posta no grupo
   do projeto no QGIS vai para a conta e volta ao celular. Mapa de fundo online
   nunca vai nem vem.

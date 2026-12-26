@@ -11,7 +11,7 @@ MENU_SOBRE = "Sobre o ForestMap…"
 
 # ---- Estado A: primeira vez -------------------------------------------------
 A_TITULO = "Seus dados de campo no QGIS"
-A_TEXTO = ("Conecte a sua conta do ForestMap para abrir pontos, trilhas, áreas "
+A_TEXTO = ("Conecte a sua conta do ForestMap para abrir pontos, caminhos, áreas "
            "e inventários aqui, com as cores do app.")
 A_BOTAO = "Conectar pelo site do ForestMap"
 A_LINK_CODIGO = "Não abriu o navegador? Usar código"
@@ -228,7 +228,7 @@ ONTEM = "ontem {hora}"
 CONTAGENS = (
     ("pontos", "ponto", "pontos"),
     ("linhas", "linha", "linhas"),
-    ("trilhas", "trilha", "trilhas"),
+    ("trilhas", "caminho", "caminhos"),
     ("areas", "área", "áreas"),
     ("parcelas", "parcela", "parcelas"),
     ("arvores", "árvore", "árvores"),
@@ -325,7 +325,7 @@ AVISO_ESTILO_VARIAS = ("A simbologia de {camadas} foi ignorada por segurança; a
                        "estilo padrão.")
 
 # ---- Recusas do núcleo (F09, F11, F12, H) ----------------------------------
-RECUSA_PROTEGIDA = "trilhas gravadas e inventário chegam só para leitura"
+RECUSA_PROTEGIDA = "caminhos gravados e inventário chegam só para leitura"
 RECUSA_TIPO_CAMADA = ("o tipo de geometria mudou ({antes} → {agora}); "
                       "envie como camada nova")
 RECUSA_SRC = "as coordenadas não estão em SIRGAS 2000 (EPSG:4674)"
@@ -339,9 +339,9 @@ AVISO_ID_DESCONHECIDO = "feição {fid} tem um id de fora desta camada: vai como
 # ---- Sobre / demonstração --------------------------------------------------
 SOBRE_TITULO = "Sobre o ForestMap"
 SOBRE_TEXTO = ("ForestMap para o QGIS, versão {versao}.\n\n"
-               "Abre no QGIS os projetos do app ForestMap (pontos, linhas, áreas, trilhas, "
+               "Abre no QGIS os projetos do app ForestMap (pontos, linhas, áreas, caminhos, "
                "parcelas e árvores do inventário) e manda de volta só as mudanças das camadas "
-               "editáveis. Trilhas e inventário chegam só para leitura.\n\n"
+               "editáveis. Caminhos e inventário chegam só para leitura.\n\n"
                "Os mapas do projeto (GeoPDF, GeoTIFF, satélite e relevo) abrem no QGIS só para "
                "leitura, e uma imagem posta no grupo do projeto volta ao celular. Mapa de fundo "
                "online nunca vai nem vem.\n\n"
