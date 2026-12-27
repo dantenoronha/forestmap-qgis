@@ -45,6 +45,14 @@ def test_modelo_do_app_passa(qml):
     assert estilo_seguro(qml) == (True, None)
 
 
+def test_0_1_17_arvore_substituta_passa_com_a_cor_do_app():
+    """A cor vem no estilo que o app grava no arquivo: o plugin não tem lista de categorias."""
+    qml = (APP_CATEGORIZADO.replace('attr="classe"', 'attr="categoria"')
+           .replace("Mata &amp; capoeira", "Substituta").replace("0,128,0,", "79,42,110,"))
+    assert "79,42,110,255" in qml
+    assert estilo_seguro(qml) == (True, None)
+
+
 def test_codigo_python_de_formulario_barrado():
     for trecho in ('<editforminit>abrir</editforminit>',
                    '<editforminitcode><![CDATA[import os\nos.system("calc")]]></editforminitcode>',

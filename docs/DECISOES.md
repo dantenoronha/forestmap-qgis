@@ -366,3 +366,6 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     fica como está. Ali não há projeto novo nem "Sem projeto": criar projeto da equipe é no
     site. A confirmação do envio diz para o celular de quem vai. Quem usa o plugin precisa do
     Profissional; o membro não. Trilha e inventário continuam só leitura.
+50. **(0.1.17, dono 26/12/2026) Substituta.** A cor e o nome das categorias das árvores vêm no estilo
+    que o app grava no arquivo; o plugin não guarda lista própria. Por isso basta o app 1.210.0
+    reenviar o projeto. `homepage` passa a ser https://forestmapgeo.com.br/.
