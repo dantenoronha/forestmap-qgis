@@ -1,6 +1,12 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.17 PRONTA** (27/12/2026), NÃO publicada: a árvore Substituta com a cor do app e
+Estado: **0.1.18** (27/12/2026), NÃO publicada: imagem PNG/JPG abre e sobe com o sistema de
+coordenadas, e a mesma imagem abre em mais de um projeto (decisão 52). Zip:
+`Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.18.zip`. Sobe no lugar da 0.1.12, que é a que está no
+repositório oficial (a 0.1.13 à 0.1.17 não sobem). Só sobe com o teste no QGIS aprovado
+(`relatorio_robo_e_plugin_0.1.18.txt`) e o ok do dono.
+
+Antes: **0.1.17** (27/12/2026), NÃO publicada: a árvore Substituta com a cor do app e
 a página do ForestMap no lugar da do GitHub. Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.17.zip`.
 Inclui a conferência do tipo real do mapa antes de abrir (decisão 51).
 Sobe no lugar da 0.1.16, **depois** do servidor, da loja e do site da 1.210.0.

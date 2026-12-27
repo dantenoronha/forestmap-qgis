@@ -86,8 +86,10 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://forestmapgeo.com.br/"
+    # 0.1.18: imagem PNG/JPG com o sistema de coordenadas
+    assert m["changelog"].startswith("0.1.18 - Images (PNG/JPG) open and are sent with their coordinate system")
     # 0.1.17: a árvore Substituta com a cor do app
-    assert m["changelog"].startswith("0.1.17 - Inventory trees marked as 'Substituta'")
+    assert "\n    0.1.17 - Inventory trees marked as 'Substituta'" in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.16: modo Equipe (seletor "Acervo de")
     assert ("\n    0.1.16 - Teams: whoever manages a team can choose whose account to "
             "open") in _ler_raiz("forestmap", "metadata.txt")

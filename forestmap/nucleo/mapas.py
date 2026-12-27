@@ -13,6 +13,7 @@ import posixpath
 import re
 import shutil
 import zipfile
+import zlib
 
 from . import textos
 
@@ -46,6 +47,8 @@ EXT_SOBE_COMO_ESTA = {".tif": "geotiff", ".tiff": "geotiff", ".pdf": "geopdf"}
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _EXT_IMAGEM = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
+# imagem simples: o sistema de coordenadas vem dos arquivos que a acompanham
+_EXT_IMAGEM_SIMPLES = (".jpg", ".jpeg", ".png")
 _EXT_APOIO = (".jgw", ".jpgw", ".pgw", ".pngw", ".tfw", ".tifw", ".wld", ".prj", ".aux.xml")
 
 
@@ -189,6 +192,20 @@ def precisa_converter(caminho):
     return os.path.splitext(caminho or "")[1].lower() not in EXT_SOBE_COMO_ESTA
 
 
+# o que fazer com o sistema de coordenadas de uma imagem que vai subir
+SOBE_COMO_ESTA, GRAVAR_SISTEMA, SEM_SISTEMA = "como_esta", "gravar_sistema", "sem_sistema"
+
+
+def decidir_sistema(caminho, tem_sistema_dentro, wkt_da_camada):
+    """0.1.18: a imagem chega ao celular com o sistema de coordenadas? PURA.
+    GeoPDF, e GeoTIFF com o sistema DENTRO do arquivo, sobem como estão. O resto passa
+    pela conversão, que grava o sistema da camada; sem ele, não sobe."""
+    ext = os.path.splitext(caminho or "")[1].lower()
+    if ext in EXT_SOBE_COMO_ESTA and (EXT_SOBE_COMO_ESTA[ext] == "geopdf" or tem_sistema_dentro):
+        return SOBE_COMO_ESTA
+    return GRAVAR_SISTEMA if wkt_da_camada else SEM_SISTEMA
+
+
 def tipo_do_envio(caminho_que_sobe):
     return EXT_SOBE_COMO_ESTA.get(os.path.splitext(caminho_que_sobe or "")[1].lower(), "geotiff")
 
@@ -294,6 +311,51 @@ def apagar_copia(tipo, caminho, pasta_da_imagem):
         os.remove(caminho)
 
 
+# ---- o sistema de coordenadas da imagem ---------------------------------------------------------
+_MAX_BYTES_APOIO = 1024 * 1024
+_SRS_DO_AUX = re.compile(r"<SRS[^>]*>(.*?)</SRS>", re.DOTALL)
+_ENTIDADES = (("&quot;", '"'), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"))
+
+
+def wkt_do_aux_xml(texto):
+    """O WKT do <SRS> de um .aux.xml, ou "". Só busca de texto (nada de leitor de XML)."""
+    achado = _SRS_DO_AUX.search(texto or "")
+    if achado is None:
+        return ""
+    wkt = achado.group(1)
+    for entidade, letra in _ENTIDADES:
+        wkt = wkt.replace(entidade, letra)
+    return wkt.strip()
+
+
+def _ler_apoio(caminho):
+    with open(caminho, "rb") as f:
+        return f.read(_MAX_BYTES_APOIO).decode("utf-8-sig", "replace").strip()
+
+
+def sistemas_da_imagem(caminho):
+    """Os WKT que acompanham a imagem, na ordem do app: o .prj, depois o <SRS> do
+    .aux.xml. Quem chama usa o primeiro que for um sistema válido."""
+    pasta, nome = os.path.split(caminho)
+    nome = nome.lower()
+    bases = (nome, os.path.splitext(nome)[0])       # foto.png.aux.xml antes de foto.aux.xml
+    irmaos = dict((n.lower(), n) for n in os.listdir(pasta or "."))
+    textos_wkt = []
+    for final, ler in ((".prj", lambda t: t), (".aux.xml", wkt_do_aux_xml)):
+        for base in bases:
+            if base + final in irmaos:
+                textos_wkt.append(ler(_ler_apoio(os.path.join(pasta, irmaos[base + final]))))
+    return [t for t in textos_wkt if t]
+
+
+def sistemas_para_aplicar(caminho, abriu_com_sistema):
+    """Os WKT a tentar na camada que acabou de abrir. [] = não mudar nada: GeoTIFF e
+    GeoPDF que já abriram com o sistema deles. Na PNG/JPG o .prj vale mais que o
+    .aux.xml, que é o único que o GDAL lê sozinho."""
+    simples = os.path.splitext(caminho or "")[1].lower() in _EXT_IMAGEM_SIMPLES
+    return [] if abriu_com_sistema and not simples else sistemas_da_imagem(caminho)
+
+
 # ---- o .zip da imagem (imagem + world file + .prj) --------------------------------------------
 def _nome_seguro_no_zip(nome):
     if not nome or nome.endswith("/") or "\\" in nome or nome.startswith("/") or ":" in nome:
@@ -316,9 +378,22 @@ def membros_do_zip(nomes):
     return imagem, [imagem] + sorted(apoio)
 
 
+def _ja_extraido(info, destino):
+    """O arquivo da pasta é o mesmo do .zip (tamanho e CRC)?"""
+    if not os.path.isfile(destino) or os.path.getsize(destino) != info.file_size:
+        return False
+    crc = 0
+    with open(destino, "rb") as f:
+        for bloco in iter(lambda: f.read(1024 * 1024), b""):
+            crc = zlib.crc32(bloco, crc)
+    return crc & 0xffffffff == info.CRC
+
+
 def desempacotar_imagem(caminho_zip, pasta):
     """Extrai a imagem e o world file/.prj para [pasta] (sem subpastas). Devolve o
-    caminho da imagem. Recusa zip sem imagem ou que passaria de 4 GB."""
+    caminho da imagem. Recusa zip sem imagem ou que passaria de 4 GB.
+    0.1.18: o que já está na pasta igual ao do .zip fica como está (a imagem pode estar
+    aberta em outro projeto). O .aux.xml que já existe também fica: o QGIS escreve nele."""
     with zipfile.ZipFile(caminho_zip) as z:
         imagem, membros = membros_do_zip(z.namelist())
         if imagem is None:
@@ -330,10 +405,14 @@ def desempacotar_imagem(caminho_zip, pasta):
         saida = None
         for m in membros:
             destino = os.path.join(pasta, posixpath.basename(m))
+            if m == imagem:
+                saida = destino
+            if m.lower().endswith(".aux.xml") and os.path.isfile(destino):
+                continue
+            if _ja_extraido(z.getinfo(m), destino):
+                continue
             with z.open(m) as origem, open(destino + ".parcial", "wb") as alvo:
                 for bloco in iter(lambda: origem.read(1024 * 1024), b""):
                     alvo.write(bloco)
             os.replace(destino + ".parcial", destino)
-            if m == imagem:
-                saida = destino
         return saida

@@ -299,6 +299,9 @@ MAPA_ENVIO_OK = "Imagem enviada. Ela aparece no projeto do celular quando ele si
 MAPA_FALHOU = "Não deu para baixar o mapa {nome}. Toque em Atualizar para tentar de novo."
 MAPA_ENVIO_FALHOU = "A imagem {nome} não foi enviada. Toque em Enviar para tentar de novo."
 MAPA_TIPO_INESPERADO = "O mapa {nome} não foi aberto: o arquivo não é do tipo esperado."
+MAPA_SEM_SISTEMA = ("O mapa {nome} abriu sem sistema de coordenadas. Defina o sistema nas propriedades "
+                    "da camada.")
+MAPA_ENVIO_SEM_SISTEMA = "Defina o sistema de coordenadas da camada antes de enviar."
 MAPA_NAO_ABRIU = "O mapa {nome} foi baixado, mas o QGIS não conseguiu abri-lo."
 IMAGENS_PLURAL = ("imagem", "imagens")
 # respostas 403 da nuvem de arquivos ao enviar uma imagem (não é a tela C)

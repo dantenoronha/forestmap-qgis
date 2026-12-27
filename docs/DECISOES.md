@@ -375,3 +375,11 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     assinatura; não bateu = não abre, apaga a cópia do computador e avisa. Só a assinatura não
     basta: um PDF ou JPEG com o texto do arquivo virtual no início abre como virtual (medido no
     GDAL 3.12.4), então esse texto recusa e `mapas_qgis.leitor_permitido` confere o leitor.
+52. **(0.1.18, 27/12/2026) Sistema de coordenadas da imagem.** O GDAL só lê sozinho o `.aux.xml`; o
+    `.prj` era ignorado e a imagem em UTM caía fora do lugar. Ao abrir, vale a ordem do app: `.prj`,
+    depois o `<SRS>` do `.aux.xml`, só o primeiro que for válido. GeoTIFF e GeoPDF que já abrem com
+    sistema não mudam. Sem sistema: abre e avisa; nada é adivinhado. Ao enviar, a conversão grava o
+    sistema da camada (texto WKT lido na linha principal, relido na hora do envio); GeoTIFF sem o
+    sistema DENTRO do arquivo também passa por ela, e sem sistema nenhum a imagem não sobe. A imagem
+    já extraída com o mesmo tamanho e CRC do `.zip` não é trocada (o QGIS a segura aberta), e o
+    `.aux.xml` que já existe fica. O que já foi enviado sem sistema continua marcado como enviado.

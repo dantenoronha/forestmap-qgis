@@ -193,3 +193,98 @@ def test_confere_a_imagem_que_sai_do_zip(tmp_path, dados, abre):
     with pytest.raises(m.TipoInesperado):
         m.preparar_para_abrir("imagem", str(z), str(pasta))
     assert not z.exists() and not pasta.exists()
+
+
+# ---- 0.1.18: o sistema de coordenadas e a imagem que já está na pasta -----------------------
+UTM = 'PROJCS["SIRGAS_2000_UTM_Zone_21S",GEOGCS["GCS_SIRGAS_2000"]]'
+GRAUS = 'GEOGCS["WGS 84"]'
+
+
+def _aux(wkt):
+    return "<PAMDataset>\n  <SRS dataAxisToSRSAxisMapping=\"1,2\">%s</SRS>\n</PAMDataset>" % wkt.replace('"', "&quot;")
+
+
+def _pasta(tmp_path, **arquivos):
+    for nome, texto in arquivos.items():
+        (tmp_path / nome.replace("__", ".")).write_bytes(texto.encode("utf-8"))
+    return str(tmp_path / "Foto.png")
+
+
+def test_sistema_na_ordem_do_app(tmp_path):
+    caminho = _pasta(tmp_path, Foto__png="x", foto__PRJ="\ufeff" + UTM + "\n", Foto__png__aux__xml=_aux(GRAUS),
+                     outra__prj="nao")
+    assert m.sistemas_da_imagem(caminho) == [UTM, GRAUS]
+
+
+def test_sistema_so_no_aux_xml_ou_em_nenhum(tmp_path):
+    caminho = _pasta(tmp_path, Foto__png="x", Foto__prj="  ", Foto__aux__xml=_aux(GRAUS))
+    assert m.sistemas_da_imagem(caminho) == [GRAUS]
+    os.remove(str(tmp_path / "Foto.aux.xml"))
+    assert m.sistemas_da_imagem(caminho) == []
+    assert m.wkt_do_aux_xml("<PAMDataset><Metadata/></PAMDataset>") == ""
+
+
+def test_geotiff_e_geopdf_com_sistema_nao_mudam(tmp_path):
+    caminho = _pasta(tmp_path, Foto__png="x", Foto__prj=UTM)
+    for ext in (".tif", ".pdf"):
+        assert m.sistemas_para_aplicar(caminho[:-4] + ext, True) == []
+        assert m.sistemas_para_aplicar(caminho[:-4] + ext, False) == [UTM]
+    assert m.sistemas_para_aplicar(caminho, True) == [UTM]       # PNG: o .prj vale mais que o .aux.xml
+
+
+def test_decidir_sistema_do_envio():
+    assert m.decidir_sistema("a.tif", True, "") == m.SOBE_COMO_ESTA
+    assert m.decidir_sistema("a.tif", True, UTM) == m.SOBE_COMO_ESTA
+    assert m.decidir_sistema("a.pdf", False, "") == m.SOBE_COMO_ESTA
+    assert m.decidir_sistema("a.TIFF", False, UTM) == m.GRAVAR_SISTEMA
+    assert m.decidir_sistema("a.png", False, UTM) == m.GRAVAR_SISTEMA
+    for sem in ("a.tif", "a.png", "a.jpg"):
+        assert m.decidir_sistema(sem, False, "") == m.SEM_SISTEMA
+
+
+def _zip_da_foto(tmp_path):
+    z = tmp_path / "img.zip"
+    with zipfile.ZipFile(str(z), "w") as f:
+        for nome, dados in (("foto.png", PNG), ("foto.pgw", b"1"), ("foto.prj", b"P"), ("foto.png.aux.xml", b"A")):
+            f.writestr(nome, dados)
+    return str(z), tmp_path / "x"
+
+
+def test_imagem_ja_extraida_nao_e_trocada(tmp_path, monkeypatch):
+    """O QGIS segura o arquivo aberto: no Windows a troca falha com "Acesso negado"."""
+    z, pasta = _zip_da_foto(tmp_path)
+    m.desempacotar_imagem(z, str(pasta))
+    (pasta / "foto.png.aux.xml").write_bytes(b"estatisticas do QGIS")
+
+    def acesso_negado(_de, para):
+        raise PermissionError(13, "Acesso negado", para)
+    monkeypatch.setattr(m.os, "replace", acesso_negado)
+    assert m.preparar_para_abrir("imagem", z, str(pasta)) == str(pasta / "foto.png")
+    assert (pasta / "foto.png.aux.xml").read_bytes() == b"estatisticas do QGIS"
+
+
+@pytest.mark.parametrize("estrago", [PNG[:9], PNG[:-1] + b"\x07", None])
+def test_extracao_interrompida_ou_alterada_e_refeita(tmp_path, estrago):
+    z, pasta = _zip_da_foto(tmp_path)
+    m.desempacotar_imagem(z, str(pasta))
+    if estrago is None:
+        os.remove(str(pasta / "foto.png"))
+        (pasta / "foto.png.parcial").write_bytes(PNG[:5])
+    else:
+        (pasta / "foto.png").write_bytes(estrago)
+    os.remove(str(pasta / "foto.pgw"))
+    (pasta / "foto.prj").write_bytes(b"Q")
+    m.desempacotar_imagem(z, str(pasta))
+    assert (pasta / "foto.png").read_bytes() == PNG
+    assert (pasta / "foto.pgw").read_bytes() == b"1" and (pasta / "foto.prj").read_bytes() == b"P"
+    assert not (pasta / "foto.png.parcial").exists()
+
+
+def test_tipo_real_conferido_mesmo_com_a_imagem_ja_na_pasta(tmp_path):
+    z, pasta = tmp_path / "img.zip", tmp_path / "x"
+    with zipfile.ZipFile(str(z), "w") as f:
+        f.writestr("foto.png", VRT)
+    m.desempacotar_imagem(str(z), str(pasta))
+    with pytest.raises(m.TipoInesperado):
+        m.preparar_para_abrir("imagem", str(z), str(pasta))
+    assert not z.exists() and not pasta.exists()

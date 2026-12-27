@@ -1585,8 +1585,8 @@ class PainelForestMap(QDockWidget):
         quadro.setObjectName("fmCartao")
         quadro.setSizePolicy(enum(QSizePolicy, "Policy", "Preferred"), enum(QSizePolicy, "Policy", "Minimum"))
         lin = QHBoxLayout(quadro)
-        lin.setContentsMargins(12, 10, 12, 10)
-        lin.setSpacing(10)
+        lin.setContentsMargins(9, 10, 9, 10)      # 0.1.18: a etiqueta mais larga cabe em 300 px
+        lin.setSpacing(7)
         chk = QCheckBox()
         chk.setAccessibleName(nome)
         chk.setEnabled(pode)
@@ -2595,16 +2595,18 @@ class PainelForestMap(QDockWidget):
             if not mapas_qgis.leitor_permitido(arquivo):
                 mapas.apagar_copia(tipo, caminho, pasta_da_imagem)
                 raise mapas.TipoInesperado("o QGIS abriria com outro leitor")
-            abriu = mapas_qgis.adicionar_mapa(pid, nome, arquivo, original["sha256"])
+            camada = mapas_qgis.adicionar_mapa(pid, nome, arquivo, original["sha256"])
         except mapas.TipoInesperado as erro:
             self._log("mapa %s: %s" % (nome, erro), "Warning")
             self._mostrar_aviso(textos.MAPA_TIPO_INESPERADO.format(nome=nome))
             return
         except (OSError, ValueError) as erro:
             self._log("mapa %s: %s" % (nome, erro), "Warning")
-            abriu = False
-        if not abriu:
+            camada = None
+        if camada is None:
             self._mostrar_aviso(textos.MAPA_NAO_ABRIU.format(nome=nome))
+        elif not camada.crs().isValid():
+            self._mostrar_aviso(textos.MAPA_SEM_SISTEMA.format(nome=nome))
 
     def _enfileirar(self, trabalho):
         self._fila.append(trabalho)
@@ -2689,7 +2691,9 @@ class PainelForestMap(QDockWidget):
                 continue
             chave = mapas.chave_do_raster(caminho, tamanho, os.path.getmtime(caminho))
             situacao, hora = mapas.situacao_raster(chave, enviados)
-            saida.append({"camada": info["camada"], "caminho": caminho, "tamanho": tamanho, "chave": chave,
+            sistema, wkt = mapas_qgis.sistema_do_envio(info["camada"], caminho)
+            saida.append({"sistema": sistema, "wkt": wkt, "camada": info["camada"], "caminho": caminho,
+                          "tamanho": tamanho, "chave": chave,
                           "pode": pode, "situacao": situacao, "hora": hora,
                           "nome": ponte.nome_limpo(info["camada"])})
         return saida
@@ -2704,6 +2708,8 @@ class PainelForestMap(QDockWidget):
         elif r["situacao"] == "enviado":
             texto = textos.MAPA_ENVIADO.format(hora=painel_estado.quando(r["hora"], hoje))
             estilo_r, pode, marcada = painel_estado.ESTILO_OK, False, False
+        elif r["sistema"] == mapas.SEM_SISTEMA:
+            texto, estilo_r, pode, marcada = textos.MAPA_ENVIO_SEM_SISTEMA, painel_estado.ESTILO_AVISO, False, False
         else:
             texto = mapas.texto_imagem(r["tamanho"])
             if mapas.precisa_converter(r["caminho"]):
@@ -2721,7 +2727,7 @@ class PainelForestMap(QDockWidget):
 
     def _enviar_raster(self, pid, chave_destino, r):
         nome, caminho, chave = r["nome"], r["caminho"], r["chave"]
-        converter = mapas.precisa_converter(caminho)
+        converter, wkt = r["sistema"] == mapas.GRAVAR_SISTEMA, r["wkt"]
         temporario = os.path.join(self.pasta_dados, "envio", nome_seguro(nome, "imagem") + ".tif")
         self._enviando.add(chave)
 
@@ -2742,7 +2748,7 @@ class PainelForestMap(QDockWidget):
             self.copia.gravar_mapas_enviados(chave_destino, enviados)
 
         def preparar(_progresso, _cancelado):
-            arquivo = mapas_qgis.converter_para_geotiff(caminho, temporario) if converter else caminho
+            arquivo = mapas_qgis.converter_para_geotiff(caminho, temporario, wkt) if converter else caminho
             tamanho = os.path.getsize(arquivo)
             if tamanho > mapas.MAX_BYTES_ENVIO:
                 return arquivo, tamanho, None
@@ -3151,6 +3157,11 @@ class PainelForestMap(QDockWidget):
     def _enfileirar_rasters(self, rasters, projeto_destino, chave_destino):
         """0.1.11 M3: as imagens vão em segundo plano, uma por vez, depois das camadas."""
         for r in rasters:
+            # 0.1.18: o sistema pode ter mudado no QGIS depois que a lista foi montada
+            r["sistema"], r["wkt"] = mapas_qgis.sistema_do_envio(r["camada"], r["caminho"])
+            if r["sistema"] == mapas.SEM_SISTEMA:
+                self._mostrar_aviso(textos.MAPA_ENVIO_SEM_SISTEMA)
+                continue
             self._enfileirar(lambda r=r: self._enviar_raster(projeto_destino, chave_destino, r))
 
     # ======================================================================

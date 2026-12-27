@@ -13,7 +13,8 @@ Só API que existe desde o QGIS 3.0 (QgsTask, QgsRasterLayer, QgsLayerTreeGroup)
 """
 import os
 
-from qgis.core import QgsNetworkAccessManager, QgsProject, QgsRasterLayer, QgsTask
+from qgis.core import (QgsCoordinateReferenceSystem, QgsNetworkAccessManager, QgsProject, QgsRasterLayer,
+                       QgsTask)
 from qgis.PyQt.QtCore import QByteArray, QEventLoop, QTimer, QUrl
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
@@ -146,20 +147,47 @@ class TransferenciaQgis(object):
 
 
 # ---- converter (dentro da tarefa) ------------------------------------------------------------
-def converter_para_geotiff(origem, destino):
-    """Outro formato -> GeoTIFF DEFLATE com o sistema de coordenadas embutido."""
+def converter_para_geotiff(origem, destino, wkt):
+    """A imagem -> GeoTIFF DEFLATE com o sistema de coordenadas [wkt] (o da camada)
+    gravado dentro. [wkt] é texto: a tarefa nunca toca no objeto da camada."""
     from osgeo import gdal   # vem com o QGIS
     pasta = os.path.dirname(destino)
     if pasta and not os.path.isdir(pasta):
         os.makedirs(pasta)
     criacao = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"]
-    opcoes = gdal.TranslateOptions(format="GTiff", creationOptions=criacao)
+    opcoes = gdal.TranslateOptions(format="GTiff", creationOptions=criacao, outputSRS=wkt)
     saida = gdal.Translate(destino + ".parcial.tif", origem, options=opcoes)
     if saida is None:
         raise ValueError("o GDAL não converteu a imagem")
     saida = None   # fecha o arquivo antes de renomear
     os.replace(destino + ".parcial.tif", destino)
     return destino
+
+
+# ---- o sistema de coordenadas do que sobe (linha principal) -----------------------------------
+def wkt_da_camada(camada):
+    """O sistema da camada em WKT, ou "" se ela não tem."""
+    crs = camada.crs()
+    return crs.toWkt() if crs.isValid() else ""
+
+
+def _sistema_dentro_do_tiff(caminho):
+    """O GeoTIFF tem o sistema DENTRO do arquivo? O que está ao lado (.aux.xml) não sobe."""
+    from osgeo import gdal   # vem com o QGIS
+    try:
+        dados = gdal.OpenEx(caminho, gdal.OF_RASTER, allowed_drivers=["GTiff"],
+                            open_options=["GEOREF_SOURCES=INTERNAL"])
+        return bool(dados is not None and dados.GetProjection())
+    except RuntimeError:     # o GDAL no modo de exceções
+        return False
+
+
+def sistema_do_envio(camada, caminho):
+    """(decisão de mapas.decidir_sistema, wkt da camada)."""
+    dentro = mapas.tipo_do_envio(caminho) == "geotiff" and not mapas.precisa_converter(caminho) \
+        and _sistema_dentro_do_tiff(caminho)
+    wkt = wkt_da_camada(camada)
+    return mapas.decidir_sistema(caminho, dentro, wkt), wkt
 
 
 # ---- camadas -----------------------------------------------------------------------------------
@@ -174,12 +202,18 @@ def _grupo_mapas(grupo_projeto, criar):
     return novo
 
 
-def shas_dos_mapas_abertos(projeto_id):
+def _mapas_abertos(projeto_id):
+    """{sha: camada} do grupo "Mapas" do projeto."""
     grupo = grupo_do_projeto(projeto_id)
     sub = _grupo_mapas(grupo, False) if grupo is not None else None
     if sub is None:
-        return set()
-    return set(no.layer().customProperty(PROP_MAPA_SHA) for no in sub.findLayers() if no.layer() is not None)
+        return {}
+    return dict((no.layer().customProperty(PROP_MAPA_SHA), no.layer()) for no in sub.findLayers()
+                if no.layer() is not None)
+
+
+def shas_dos_mapas_abertos(projeto_id):
+    return set(_mapas_abertos(projeto_id))
 
 
 def leitor_permitido(caminho):
@@ -190,23 +224,39 @@ def leitor_permitido(caminho):
     return leitor is None or leitor.ShortName in mapas.LEITORES_PERMITIDOS
 
 
+def _aplicar_sistema(camada, caminho):
+    """0.1.18: o primeiro sistema VÁLIDO dos que acompanham a imagem. Nenhum = fica como
+    o GDAL abriu; nada é adivinhado."""
+    for wkt in mapas.sistemas_para_aplicar(caminho, camada.crs().isValid()):
+        crs = QgsCoordinateReferenceSystem()
+        if crs.createFromWkt(wkt) and crs.isValid():
+            camada.setCrs(crs)
+            return
+
+
 def adicionar_mapa(projeto_id, nome, caminho, sha):
-    """Põe o mapa no grupo "Mapas" do projeto, só leitura. False = o QGIS não abriu."""
+    """Põe o mapa no grupo "Mapas" do projeto, só leitura. Devolve a camada, ou None se
+    o QGIS não abriu."""
     grupo = grupo_do_projeto(projeto_id)
     if grupo is None:
-        return False
-    if sha in shas_dos_mapas_abertos(projeto_id):
-        return True
-    camada = QgsRasterLayer(caminho, "%s %s" % (nome, textos.SO_LEITURA), "gdal")
+        return None
+    aberta = _mapas_abertos(projeto_id).get(sha)
+    if aberta is not None:
+        return aberta
+    opcoes = QgsRasterLayer.LayerOptions()
+    if hasattr(opcoes, "skipCrsValidation"):      # sem sistema: nem pergunta, nem o padrão do QGIS
+        opcoes.skipCrsValidation = True
+    camada = QgsRasterLayer(caminho, "%s %s" % (nome, textos.SO_LEITURA), "gdal", opcoes)
     if not camada.isValid():
-        return False
+        return None
+    _aplicar_sistema(camada, caminho)
     camada.setCustomProperty(PROP_PROJETO, projeto_id)
     camada.setCustomProperty(PROP_MAPA_SHA, sha)
     if hasattr(camada, "setReadOnly"):
         camada.setReadOnly(True)
     QgsProject.instance().addMapLayer(camada, False)
     _grupo_mapas(grupo, True).addLayer(camada)
-    return True
+    return camada
 
 
 def rasters_do_grupo(projeto_id):
