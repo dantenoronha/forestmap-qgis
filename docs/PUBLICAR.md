@@ -2,6 +2,7 @@
 
 Estado: **0.1.17 PRONTA** (27/12/2026), NÃO publicada: a árvore Substituta com a cor do app e
 a página do ForestMap no lugar da do GitHub. Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.17.zip`.
+Inclui a conferência do tipo real do mapa antes de abrir (decisão 51).
 Sobe no lugar da 0.1.16, **depois** do servidor, da loja e do site da 1.210.0.
 
 Antes: **0.1.16 PRONTA** (24/12/2026), NÃO publicada: seletor "Acervo de" do modo Equipe

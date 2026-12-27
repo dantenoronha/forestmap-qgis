@@ -369,3 +369,9 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
 50. **(0.1.17, dono 26/12/2026) Substituta.** A cor e o nome das categorias das árvores vêm no estilo
     que o app grava no arquivo; o plugin não guarda lista própria. Por isso basta o app 1.210.0
     reenviar o projeto. `homepage` passa a ser https://forestmapgeo.com.br/.
+51. **(0.1.17, 27/12/2026) Tipo real do mapa.** O GDAL escolhe o leitor pelo conteúdo: um arquivo
+    com nome `.tif` pode ser um arquivo virtual que aponta para outros. Antes de abrir (baixado
+    agora, já na pasta das cópias ou saído do `.zip`), `mapas.preparar_para_abrir` confere a
+    assinatura; não bateu = não abre, apaga a cópia do computador e avisa. Só a assinatura não
+    basta: um PDF ou JPEG com o texto do arquivo virtual no início abre como virtual (medido no
+    GDAL 3.12.4), então esse texto recusa e `mapas_qgis.leitor_permitido` confere o leitor.

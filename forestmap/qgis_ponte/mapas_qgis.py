@@ -182,6 +182,14 @@ def shas_dos_mapas_abertos(projeto_id):
     return set(no.layer().customProperty(PROP_MAPA_SHA) for no in sub.findLayers() if no.layer() is not None)
 
 
+def leitor_permitido(caminho):
+    """O leitor que o GDAL escolheria (pelo conteúdo, sem abrir) é de imagem ou PDF?
+    Nenhum leitor = True: o QGIS não abre e o painel avisa como antes."""
+    from osgeo import gdal   # vem com o QGIS
+    leitor = gdal.IdentifyDriver(caminho)
+    return leitor is None or leitor.ShortName in mapas.LEITORES_PERMITIDOS
+
+
 def adicionar_mapa(projeto_id, nome, caminho, sha):
     """Põe o mapa no grupo "Mapas" do projeto, só leitura. False = o QGIS não abriu."""
     grupo = grupo_do_projeto(projeto_id)

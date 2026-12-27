@@ -58,6 +58,14 @@ def test_m2_rede_so_https_do_armazenamento_e_sem_redirecionar_para_fora():
     assert "ignoreSslErrors" not in PONTE
 
 
+def test_confere_o_tipo_real_antes_de_abrir():
+    por = _funcao(PAINEL, "_por_no_qgis")
+    assert por.index("mapas.preparar_para_abrir(") < por.index("mapas_qgis.leitor_permitido(") \
+        < por.index("mapas_qgis.adicionar_mapa(")
+    assert PAINEL.count("mapas_qgis.adicionar_mapa(") == 1      # nenhum outro caminho abre mapa
+    assert "textos.MAPA_TIPO_INESPERADO" in por
+
+
 def test_m3_servico_online_nunca_aparece_e_raster_marcado():
     linhas = _funcao(PAINEL, "_linhas_de_raster")
     assert "mapas.enviavel(" in linhas

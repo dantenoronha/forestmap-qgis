@@ -15,7 +15,7 @@ category=Web
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=0.1.17 - Inventory trees marked as 'Substituta' (replacement tree) open with the same colour as in the app; homepage points to the ForestMap site
+changelog=0.1.17 - Inventory trees marked as 'Substituta' (replacement tree) open with the same colour as in the app; homepage points to the ForestMap site; security: a downloaded map only opens when its content matches the expected format (GeoTIFF, PDF, PNG or JPEG)
     0.1.16 - Teams: whoever manages a team can choose whose account to open (own account, team projects or a member), with separate local copies per account; changes sent from a member's account go to that member's phone
     0.1.15 - More interactive panel: project cards show their layers (choose which to open, show/hide, zoom); project menu (zoom, close, save a copy, open on the web); filters and sorting; settings; right-click 'Send to ForestMap' and drag a layer onto a project; visual fixes
     0.1.14 - New panel look with the ForestMap identity; account menu; compact project cards; 'New project' creates the project group in QGIS (the project reaches the account on the first send); destination shown before the layers

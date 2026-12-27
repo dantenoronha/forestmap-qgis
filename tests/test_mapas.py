@@ -5,6 +5,7 @@ import zipfile
 
 import pytest
 
+from forestmap.nucleo import geotiff_demo
 from forestmap.nucleo import mapas as m
 
 SHA = "a" * 64
@@ -145,3 +146,50 @@ def test_desempacotar_imagem(tmp_path):
         f.writestr("leia.txt", b"x")
     with pytest.raises(ValueError):
         m.desempacotar_imagem(str(vazio), str(tmp_path / "v"))
+
+
+# ---- o tipo real do arquivo ------------------------------------------------------------------
+VRT = (b'<VRTDataset rasterXSize="8" rasterYSize="8"><VRTRasterBand dataType="Byte" band="1">'
+       b'<SimpleSource><SourceFilename>outro.tif</SourceFilename></SimpleSource></VRTRasterBand></VRTDataset>')
+TIFF = geotiff_demo.geotiff(8, 8, 1, -55.0, -11.0, 0.001)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + b"\0" * 20
+JPEG = b"\xff\xd8\xff\xe0\0\x10JFIF\0" + b"\0" * 20
+
+
+@pytest.mark.parametrize("nome,dados", [
+    ("a.tif", TIFF), ("a.tiff", b"MM\0*\0\0\0\x08" + b"\0" * 20), ("a.tif", b"II+\0\x08\0\0\0" + b"\0" * 20),
+    ("a.tif", b"MM\0+\0\x08\0\0" + b"\0" * 20), ("a.pdf", b"%PDF-1.7\n"), ("a.pdf", b"\n" * 900 + b"%PDF-1.4\n"),
+    ("a.png", PNG), ("a.jpg", JPEG), ("a.jpeg", JPEG), ("foto.png", JPEG)])
+def test_formato_valido_abre(tmp_path, nome, dados):
+    arq = tmp_path / nome
+    arq.write_bytes(dados)
+    assert m.preparar_para_abrir("geotiff", str(arq), str(tmp_path / "x")) == str(arq)
+    assert arq.exists()
+
+
+@pytest.mark.parametrize("nome,dados", [
+    ("a.tif", VRT), ("a.png", VRT), ("a.pdf", VRT), ("a.jpg", VRT),
+    ("a.pdf", b"<!-- %PDF-1.4 -->" + VRT), ("a.pdf", b"%PDF-1.4\n" + VRT), ("a.jpg", b"\xff\xd8\xff\xfe  " + VRT),
+    ("a.tif", b""), ("a.pdf", b""), ("a.png", b""), ("a.tif", TIFF[:3]), ("a.tif", TIFF[:6]), ("a.png", PNG[:5]),
+    ("a.jpg", JPEG[:2]), ("a.pdf", b"%PD"), ("a.pdf", b"\n" * 1100 + b"%PDF-1.4\n"),
+    ("a.tif", b"%PDF-1.4\n"), ("a.pdf", TIFF), ("a.vrt", TIFF)])
+def test_conteudo_que_nao_confere_nao_abre_e_apaga_a_copia(tmp_path, nome, dados):
+    arq = tmp_path / nome
+    arq.write_bytes(dados)
+    with pytest.raises(m.TipoInesperado):
+        m.preparar_para_abrir("geotiff", str(arq), str(tmp_path / "x"))
+    assert not arq.exists()
+
+
+@pytest.mark.parametrize("dados,abre", [(PNG, True), (VRT, False), (b"", False)])
+def test_confere_a_imagem_que_sai_do_zip(tmp_path, dados, abre):
+    z, pasta = tmp_path / "img.zip", tmp_path / "extraida"
+    with zipfile.ZipFile(str(z), "w") as f:
+        f.writestr("foto.png", dados)
+        f.writestr("foto.pgw", "1")
+    if abre:
+        assert m.preparar_para_abrir("imagem", str(z), str(pasta)) == str(pasta / "foto.png")
+        return
+    with pytest.raises(m.TipoInesperado):
+        m.preparar_para_abrir("imagem", str(z), str(pasta))
+    assert not z.exists() and not pasta.exists()

@@ -2589,10 +2589,17 @@ class PainelForestMap(QDockWidget):
     def _por_no_qgis(self, pid, mapa, caminho):
         original = mapas.arquivo_original(mapa)
         nome = mapa.get("nome") or mapa.get("tipo") or ""
+        tipo, pasta_da_imagem = mapa.get("tipo"), os.path.join(self._pasta_mapas(), original["sha256"])
         try:
-            if mapa.get("tipo") == "imagem":
-                caminho = mapas.desempacotar_imagem(caminho, os.path.join(self._pasta_mapas(), original["sha256"]))
-            abriu = mapas_qgis.adicionar_mapa(pid, nome, caminho, original["sha256"])
+            arquivo = mapas.preparar_para_abrir(tipo, caminho, pasta_da_imagem)
+            if not mapas_qgis.leitor_permitido(arquivo):
+                mapas.apagar_copia(tipo, caminho, pasta_da_imagem)
+                raise mapas.TipoInesperado("o QGIS abriria com outro leitor")
+            abriu = mapas_qgis.adicionar_mapa(pid, nome, arquivo, original["sha256"])
+        except mapas.TipoInesperado as erro:
+            self._log("mapa %s: %s" % (nome, erro), "Warning")
+            self._mostrar_aviso(textos.MAPA_TIPO_INESPERADO.format(nome=nome))
+            return
         except (OSError, ValueError) as erro:
             self._log("mapa %s: %s" % (nome, erro), "Warning")
             abriu = False

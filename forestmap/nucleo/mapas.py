@@ -11,6 +11,7 @@ import math
 import os
 import posixpath
 import re
+import shutil
 import zipfile
 
 from . import textos
@@ -222,6 +223,75 @@ def situacao_raster(chave, enviados):
     if dados:
         return "enviado", dados.get("hora")
     return "nao_enviado", None
+
+
+# ---- o tipo REAL do arquivo ---------------------------------------------------------------------
+# O GDAL reconhece o formato pelo CONTEÚDO, não pelo nome: um ".tif" pode ser um arquivo
+# virtual (texto) que aponta para outros arquivos ou endereços. Só abre o que tem a
+# assinatura do formato esperado.
+TIPO_TIFF, TIPO_PDF, TIPO_PNG, TIPO_JPEG = "tiff", "pdf", "png", "jpeg"
+_ASSINATURAS_TIFF = (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+")
+_ASSINATURA_PNG = b"\x89PNG\r\n\x1a\n"
+_ASSINATURA_JPEG = b"\xff\xd8\xff"
+_INICIO_DO_PDF = 1024
+_INICIO_LIDO = 8192
+# um PDF ou JPEG com assinatura certa e um destes textos no início abre como arquivo
+# virtual (medido no GDAL 3.12.4)
+_TEXTOS_DE_VIRTUAL = (b"<vrt", b"<gdal_")
+# foto .png que é JPEG (e o contrário) é troca de nome comum e abre igual: as duas valem
+_TIPOS_DA_EXTENSAO = {".tif": (TIPO_TIFF,), ".tiff": (TIPO_TIFF,), ".pdf": (TIPO_PDF,),
+                      ".png": (TIPO_PNG, TIPO_JPEG), ".jpg": (TIPO_JPEG, TIPO_PNG),
+                      ".jpeg": (TIPO_JPEG, TIPO_PNG)}
+# os leitores do GDAL que podem abrir um mapa do projeto
+LEITORES_PERMITIDOS = ("GTiff", "COG", "LIBERTIFF", "PDF", "PNG", "JPEG")
+
+
+class TipoInesperado(ValueError):
+    """O conteúdo não é do formato que o nome diz: o arquivo não é aberto."""
+
+
+def tipo_pelo_conteudo(inicio):
+    """O formato pelos primeiros bytes, ou None. PURA."""
+    inicio = bytes(inicio or b"")
+    texto = inicio.lower()
+    if any(t in texto for t in _TEXTOS_DE_VIRTUAL):
+        return None
+    if len(inicio) >= 8 and inicio[:4] in _ASSINATURAS_TIFF:
+        return TIPO_TIFF
+    if inicio.startswith(_ASSINATURA_PNG):
+        return TIPO_PNG
+    if inicio.startswith(_ASSINATURA_JPEG):
+        return TIPO_JPEG
+    if b"%PDF-" in inicio[:_INICIO_DO_PDF]:
+        return TIPO_PDF
+    return None
+
+
+def conteudo_confere(caminho):
+    """True se o conteúdo é do formato que a extensão diz."""
+    esperados = _TIPOS_DA_EXTENSAO.get(os.path.splitext(caminho or "")[1].lower(), ())
+    with open(caminho, "rb") as f:
+        return tipo_pelo_conteudo(f.read(_INICIO_LIDO)) in esperados
+
+
+def preparar_para_abrir(tipo, caminho, pasta_da_imagem):
+    """O caminho do arquivo que o QGIS vai abrir (a imagem de dentro do .zip, se for
+    o caso), com o conteúdo conferido. Não confere = apaga a cópia do computador e
+    levanta TipoInesperado. Vale para o que acabou de baixar e para o que já estava
+    na pasta das cópias."""
+    arquivo = desempacotar_imagem(caminho, pasta_da_imagem) if tipo == "imagem" else caminho
+    if conteudo_confere(arquivo):
+        return arquivo
+    apagar_copia(tipo, caminho, pasta_da_imagem)
+    raise TipoInesperado("o conteúdo não é do formato esperado")
+
+
+def apagar_copia(tipo, caminho, pasta_da_imagem):
+    """Tira a cópia do computador (e a pasta da imagem extraída). A da conta não muda."""
+    if tipo == "imagem":
+        shutil.rmtree(pasta_da_imagem, ignore_errors=True)
+    if os.path.isfile(caminho):
+        os.remove(caminho)
 
 
 # ---- o .zip da imagem (imagem + world file + .prj) --------------------------------------------
