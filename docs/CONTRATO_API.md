@@ -409,7 +409,7 @@ plugin baixa em pedaços para `<sha>.parcial`, confere o sha256 e só então ren
 
 ### 10.3 Enviar uma imagem do QGIS
 `POST /qgis/arquivos/pedir-envio`
-`{ "sha256", "tamanho", "nome", "tipo": "geotiff | geopdf | imagem", "projeto_id" }`
+`{ "sha256", "tamanho", "nome", "tipo": "geotiff | geopdf | imagem | relevo", "projeto_id" }`
 → 200 `{ "uploadId", "tamanhoDaParte", "partes": [ { "numero", "url" } ], "uso", "cota" }`
 | 200 `{ "jaGuardado": true, "uso", "cota" }` | 200 `{ "naLixeira": true, "jaGuardado": true }`
 | 403 `{ "erro": "cota | teste | sem_assinatura | fora_do_prazo" }` | 403 `sem_acesso`
@@ -424,14 +424,26 @@ sozinha (as outras não voltam).
 O servidor grava o arquivo com o nome que o app daria e cria o pedido "baixar
 mapa" para o celular, que recebe o aviso e importa no projeto.
 
+`GET /qgis/projetos` traz, ao lado de `projetos`, o que o celular daquela conta sabe receber
+(servidor 1.211; vale também com `X-ForestMap-Membro`, para a conta do membro):
+`"recebe_relevo": true|false, "recebe_imagem": true|false, "versao_do_app_conhecida": true|false`.
+Servidor antigo não manda os campos: o plugin trata como `recebe_relevo: false`. Os três entram
+na marca (`ETag`) da lista.
+
 ### 10.4 Regras do plugin
-- Só sobe raster de arquivo local DENTRO do grupo do projeto ForestMap (com
-  `projeto_id`; `sem_projeto` = soltos). Os do grupo "Mapas" que vieram do app
-  (mesmo sha) não sobem de novo.
-- Serviço online (WMS, WMTS, XYZ, ArcGIS REST, WCS, vector tiles, mosaico online)
-  nunca aparece nem sobe; nada do mapa de fundo online desce.
-- GeoTIFF e GeoPDF sobem como estão; outro formato vira GeoTIFF (DEFLATE) com o
-  sistema de coordenadas embutido (o app aceita qualquer CRS que venha no arquivo).
+- Vai qualquer imagem aberta no QGIS, dentro ou fora do grupo do projeto (0.1.19). Não vão:
+  a que veio do app (grupo "Mapas"), a do grupo de outro projeto e o mapa de fundo mundial.
+- GeoTIFF que o app mostra igual ao QGIS e GeoPDF sobem sem mudar um byte; imagem de outro
+  formato vira GeoTIFF (DEFLATE) com o sistema da camada.
+- O resto (16 bits, valores, outra composição de bandas, GeoPackage, banco, arquivo remoto,
+  sistema que o app não abre) vai como GeoTIFF RGB + transparência de 8 bits, com as cores da
+  tela, no sistema da camada ou em UTM.
+- Imagem online (XYZ, WMS, ArcGIS MapServer, Earth Engine): GeoTIFF da área e do detalhe
+  escolhidos, até 64 milhões de pixels. Um pedaço que falha = nada é enviado. WMTS, WCS e
+  serviço descrito em XML: a pessoa exporta como GeoTIFF.
+- Relevo: `tipo: "relevo"`, um `.tif` de uma banda Float32, DEFLATE, sem dado = -9999, valores
+  em metros, até 9 milhões de pixels. Só quando a lista de projetos trouxer
+  `recebe_relevo: true`.
 - Mais de 4 GB: recusa sem pedir ao servidor.
 - Remover o raster no QGIS não apaga nada no app (não há rota de remover mapa).
 - Os mapas baixados ficam em `forestmap_dados/mapas/<sha256><ext>` no perfil do QGIS

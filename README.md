@@ -8,9 +8,9 @@ Plugin do QGIS que liga o computador à conta ForestMap:
   relevo) abrem no QGIS só para leitura.
 - **Enviar ao celular** — manda de volta só as mudanças (criar, alterar,
   apagar) das camadas editáveis. Caminhos gravados e inventário chegam só para
-  leitura e nunca são enviados. Uma imagem (GeoTIFF ou GeoPDF) posta no grupo
-  do projeto no QGIS vai para a conta e volta ao celular. Mapa de fundo online
-  nunca vai nem vem.
+  leitura e nunca são enviados. As imagens abertas no QGIS (arquivo,
+  imagem online e relevo) também vão para a conta e chegam ao celular. Só o mapa
+  de fundo do mundo todo não vai.
 
 O plugin faz parte do plano **Profissional** do ForestMap (também durante o
 teste grátis do Profissional).
@@ -20,7 +20,7 @@ e a chave de acesso fica no **cofre do próprio sistema** (Gerenciador de
 Credenciais do Windows, Chaves do macOS ou chaveiro do Linux), não no banco de
 autenticação do QGIS. O plugin só fala com o serviço do ForestMap
 (`forestmapgeo.com.br` e o armazenamento de arquivos dele), e só depois que a
-pessoa conecta.
+pessoa conecta. A imagem online enviada é baixada do próprio endereço dela.
 
 Funciona no QGIS 3.0 ou mais novo, inclusive no QGIS 4.
 

@@ -86,8 +86,8 @@ def test_metadata_publico():
     assert "read-only" in about and "only after you connect" in about
     assert m["experimental"] == "False"
     assert m["homepage"] == "https://forestmapgeo.com.br/"
-    # 0.1.18: imagem PNG/JPG com o sistema de coordenadas
-    assert m["changelog"].startswith("0.1.18 - Images (PNG/JPG) open and are sent with their coordinate system")
+    # 0.1.19: as imagens abertas no QGIS, a imagem online e o relevo
+    assert m["changelog"].startswith("0.1.19 - The Send tab lists every image open in QGIS")
     # 0.1.17: a árvore Substituta com a cor do app
     assert "\n    0.1.17 - Inventory trees marked as 'Substituta'" in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.16: modo Equipe (seletor "Acervo de")
@@ -113,7 +113,7 @@ def test_metadata_publico():
     assert "\n    0.1.11 - project maps" in _ler_raiz("forestmap", "metadata.txt")
     assert "\n    0.1.10 - fix: QGIS no longer keeps retrying" in _ler_raiz("forestmap", "metadata.txt")
     # 0.1.11 F6: agora os mapas aparecem no texto público
-    assert "GeoTIFF" in about and "satellite" in about and "online basemaps are never" in about
+    assert "GeoTIFF" in about and "satellite" in about and "worldwide basemaps are never" in about
 
 
 def test_readmes_sem_assinatura_ativa():

@@ -383,3 +383,33 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     sistema DENTRO do arquivo também passa por ela, e sem sistema nenhum a imagem não sobe. A imagem
     já extraída com o mesmo tamanho e CRC do `.zip` não é trocada (o QGIS a segura aberta), e o
     `.aux.xml` que já existe fica. O que já foi enviado sem sistema continua marcado como enviado.
+53. **(0.1.19, 28/12/2026) Quais imagens aparecem.** Muda a regra da 0.1.11: a aba Enviar lista toda
+    imagem aberta que pode ir, marcada só a que está no grupo do projeto. `imagens.aceita` decide a
+    lista, o arrasto e o clique direito. Fora: a que veio do app, a do grupo de outro projeto e o mapa
+    de fundo mundial, reconhecido pelo domínio inteiro (Earth Engine nunca é fundo).
+    `tiles.arcgis.com` e `storage.googleapis.com` ficam de fora da lista de fundos: guardam imagem da
+    própria pessoa. Fundo arrastado é recusado com explicação.
+54. **(0.1.19) Imagem que o app mostra igual sobe sem mudar um byte; o resto vai com as cores da tela.**
+    `imagens.app_mostra_igual` repete as regras do leitor do app (8 bits, até 8 bandas, 1-2-3 ou cinza,
+    compressões aceitas). O que não passa é pintado bloco a bloco pelo mesmo caminho de desenho do
+    QGIS, copiado na linha principal, em RGBA de 8 bits. Só brilho ou contraste diferente não conta.
+    Sistema fora da lista do app: UTM SIRGAS 2000 do centro (WGS 84 onde não há SIRGAS).
+55. **(0.1.19) A imagem online é baixada pelo próprio plugin, pedaço por pedaço.** Medido no QGIS 4.0.2 com
+    um servidor local: o gravador do QGIS só avisa no 403; 404, 500, queda e texto no lugar da imagem
+    viram pedaço transparente, sem erro. Por isso cada resposta é conferida (código e conteúdo), quatro
+    por vez, com até 3 tentativas quando a rede cai ou o serviço está ocupado; faltou um, nada é
+    enviado. WMTS, WCS, MBTiles e serviço em XML não dão para conferir assim: a linha pede para
+    exportar como GeoTIFF. O endereço nunca vai para o registro nem para o Painel de Mensagens: o
+    "enviado" guarda um resumo (sha256) da camada, área, detalhe e estilo.
+56. **(0.1.19) Relevo vai com os valores.** Uma banda com valores e sem paleta oferece "Relevo (altitude)" ou
+    "Imagem (cores)"; na dúvida a pessoa escolhe. Declividade nunca vai como altitude. Escala,
+    deslocamento e "sem dado" são aplicados por um arquivo virtual na memória; reprojetar e reduzir
+    (pela média) são feitos sobre os valores. A opção só acende quando o servidor diz que o celular
+    daquela conta recebe relevo: assim o plugin pode ir ao ar antes do app. Raster de banco de dados
+    vai só como imagem.
+57. **(0.1.19) Imagem em projeto novo.** O servidor não cria projeto sem camada: a imagem segue depois que uma
+    camada foi aceita, com o mesmo id proposto. Só imagem marcada: avisa e não envia.
+58. **(0.1.19, limite conhecido) A mesma imagem em dois projetos.** Se o arquivo idêntico já está na conta, o
+    servidor responde `jaGuardado` e não cria novo pedido para o celular (é assim desde a 0.1.11). A linha
+    mostra "Enviado, na sua conta", mas a imagem não entra sozinha no segundo projeto. Mudar isso é no
+    servidor, que estava fechado nesta rodada.

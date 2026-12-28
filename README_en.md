@@ -7,9 +7,9 @@ QGIS plugin that connects to a ForestMap account:
   with the app's symbology. The project's maps (GeoPDF, GeoTIFF, satellite and
   elevation images) open in QGIS as read-only layers.
 - **Send to phone** — send back only the changes (create, edit, delete) made
-  in editable layers. GPS tracks and inventory layers are read-only. An image
-  (GeoTIFF or GeoPDF) placed in the project's group in QGIS goes to the account
-  and back to the phone. Online basemaps are never sent or downloaded.
+  in editable layers. GPS tracks and inventory layers are read-only. The
+  images open in QGIS (files, online layers and elevation models) can also be
+  sent to the phone. Worldwide basemaps are never sent.
 
 The plugin is part of the ForestMap **Professional** plan (also during the
 Professional free trial).

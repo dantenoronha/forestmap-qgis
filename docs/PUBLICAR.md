@@ -1,6 +1,10 @@
 # Publicar o plugin na lista de complementos do QGIS
 
-Estado: **0.1.18** (27/12/2026), NÃO publicada: imagem PNG/JPG abre e sobe com o sistema de
+Estado: **0.1.19** (28/12/2026), NÃO publicada: imagens abertas no QGIS, imagem online e relevo
+vão ao celular (decisões 53 a 57). Zip: `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.19.zip`. Pode subir
+antes do app 1.211.0: sem ele, a opção Relevo fica apagada. O servidor novo vem antes.
+
+Antes: **0.1.18** (27/12/2026), no GitHub e enviada ao repositório oficial, à espera da aprovação: imagem PNG/JPG abre e sobe com o sistema de
 coordenadas, e a mesma imagem abre em mais de um projeto (decisão 52). Zip:
 `Desktop\FORESTMAP\PLUGIN_forestmap_qgis_0.1.18.zip`. Sobe no lugar da 0.1.12, que é a que está no
 repositório oficial (a 0.1.13 à 0.1.17 não sobem). Só sobe com o teste no QGIS aprovado
@@ -66,7 +70,7 @@ experimentais".
 | 5 | **FEITO na 0.1.10 (16/12/2026)** — gerar o zip com `python ferramentas/empacotar.py` e rodar `python ferramentas/conferir_publicacao.py <zip>` (mesmas checagens do repositório: segurança, segredos — desde a 0.1.12 o detect-secrets roda de dentro da pasta extraída, com os plugins de entropia, e falha com qualquer achado —, estilo de código, tamanho, sem binário, pasta única, LICENSE, campos do metadata). Tudo verde antes de subir. | Code |
 | 6 | Entrar no repositório oficial (GitHub, conta dcflorestal) > **Upload a plugin** > escolher o zip. | COWORK (pelo navegador) |
 | 7 | O repositório roda a **varredura de segurança** automática no zip; se apontar algo, o Code corrige e gera outro zip. | automático; Code corrige |
-| 8 | **Aprovação** por um revisor da equipe do QGIS (só a primeira versão; as seguintes entram direto se o plugin já estiver aprovado). Pode levar alguns dias. | revisores do QGIS |
+| 8 | **Aprovação** por um voluntário da equipe do QGIS. TODA versão nova espera essa aprovação, não só a primeira. Pode levar alguns dias. | revisores do QGIS |
 | 9 | Depois de aprovado: aparece na busca (ver aviso "experimental"). Versões novas: subir o zip novo com `version=` maior e `changelog=` atualizado. | DONO sobe; Code prepara |
 
 ## O que o repositório oficial exige (e onde já está atendido)

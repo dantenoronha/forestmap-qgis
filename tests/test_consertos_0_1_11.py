@@ -81,8 +81,8 @@ def test_f2_cartao_nao_encolhe_abaixo_do_conteudo():
 # ---- F6: textos públicos com os mapas --------------------------------------------------
 def test_f6_textos_publicos_falam_dos_mapas():
     s = textos.SOBRE_TEXTO
-    assert "GeoPDF, GeoTIFF, satélite e relevo" in s and "volta ao celular" in s
-    assert "Mapa de fundo online nunca vai nem vem" in s
+    assert "GeoPDF, GeoTIFF, satélite e relevo" in s and "vão ao celular" in s
+    assert "Só o mapa de fundo do mundo todo não vai" in s        # 0.1.19
     pt, en = _ler("README.md"), _ler("README_en.md")
-    assert "GeoPDF, GeoTIFF" in pt and "volta ao celular" in pt
-    assert "GeoPDF, GeoTIFF" in en and "back to the phone" in en
+    assert "GeoPDF, GeoTIFF" in pt and "chegam ao celular" in pt
+    assert "GeoPDF, GeoTIFF" in en and "sent to the phone" in en
