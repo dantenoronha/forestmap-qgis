@@ -10,7 +10,7 @@ Recebe só cópia ou texto; nunca a camada.
 """
 import math
 import os
-from xml.sax.saxutils import escape
+from html import escape
 
 from qgis.core import QgsNetworkAccessManager, QgsRasterBlockFeedback, QgsRectangle
 from qgis.PyQt.QtCore import QEventLoop, QTimer, QUrl
