@@ -72,7 +72,8 @@ def enviar_partes(caminho, tamanho, tamanho_da_parte, partes, enviar_parte, prog
                 except ErroRede:
                     if tentativa == tentativas:
                         raise
-            feitas.append({"numero": numero, "etag": etag})
+            # o armazenamento manda a ETag entre aspas e só reconhece a parte sem elas
+            feitas.append({"numero": numero, "etag": etag.strip().strip('"')})
             if progresso is not None:
                 progresso(100.0 * fim / max(1, tamanho))
     return feitas

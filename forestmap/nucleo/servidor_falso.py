@@ -617,8 +617,8 @@ class ServidorFalso(object):
         recebidas = envio["partes"]
         for p in partes:
             numero = p.get("numero") if isinstance(p, dict) else None
-            if numero not in recebidas or ('"%s"' % recebidas[numero][0]) != p.get("etag"):
-                return _erro(400, erro="formato_invalido", detalhe="partes")
+            if numero not in recebidas or recebidas[numero][0] != p.get("etag"):
+                return _erro(500, erro="falha temporária")      # como o armazenamento de verdade
         dados = b"".join(recebidas[n][1] for n in sorted(recebidas))
         sha = corpo["sha256"]
         if hashlib.sha256(dados).hexdigest() != sha or len(dados) != corpo["tamanho"]:

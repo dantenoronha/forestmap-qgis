@@ -413,3 +413,7 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     servidor responde `jaGuardado` e não cria novo pedido para o celular (é assim desde a 0.1.11). A linha
     mostra "Enviado, na sua conta", mas a imagem não entra sozinha no segundo projeto. Mudar isso é no
     servidor, que estava fechado nesta rodada.
+59. **(0.1.19, erro consertado) Enviar imagem acabava em 500.** O armazenamento devolve a ETag de cada
+    parte entre aspas e só a reconhece sem elas; o plugin mandava com aspas desde a 0.1.11. O servidor
+    falso exigia as aspas, por isso os testes passavam: agora ele recusa como o de verdade. O servidor
+    da conta também passou a tirar as aspas (vale para a 0.1.18 quando for publicado).

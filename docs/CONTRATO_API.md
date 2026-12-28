@@ -420,7 +420,7 @@ guardando o `ETag` de cada uma (as URLs valem 6 horas). Parte que falha é repet
 sozinha (as outras não voltam).
 
 `POST /qgis/arquivos/confirmar-envio` = o mesmo corpo + `uploadId` e
-`partes: [ { "numero", "etag" } ]` → 200 `{ "ok", "uso", "cota", "nome", "pedido" }` | 403 `cota`.
+`partes: [ { "numero", "etag" } ]` (a `ETag` do `PUT`, **sem as aspas**) → 200 `{ "ok", "uso", "cota", "nome", "pedido" }` | 403 `cota`.
 O servidor grava o arquivo com o nome que o app daria e cria o pedido "baixar
 mapa" para o celular, que recebe o aviso e importa no projeto.
 
