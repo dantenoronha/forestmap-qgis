@@ -138,6 +138,7 @@ class Cliente(object):
         self.versao_plugin = versao_plugin
         self.versao_qgis = versao_qgis
         self.relogio = relogio
+        self.o_que_recebe = {}        # 0.1.19: o que o celular da conta sabe receber
         self.marca_projetos = None    # 0.1.11 L1: a ETag da última lista recebida
 
     def para_membro(self, membro):
@@ -265,8 +266,15 @@ class Cliente(object):
 
     def projetos(self):
         r = self._pedir("GET", "/projetos")
+        return self._guardar_lista(r)
+
+    def _guardar_lista(self, r):
+        dados = r.json()
         self.marca_projetos = r.cabecalhos.get("etag") or None
-        return r.json().get("projetos", [])
+        # Servidor antigo não manda os campos: fica vazio (imagens.relevo_na_conta).
+        self.o_que_recebe = dict((k, dados[k]) for k in ("recebe_relevo", "versao_do_app_conhecida")
+                                 if isinstance(dados.get(k), bool))
+        return dados.get("projetos", [])
 
     def projetos_se_mudou(self, tempo=10):
         """0.1.11 L1: a lista só se mudou desde a última (If-None-Match com a marca).
@@ -275,8 +283,7 @@ class Cliente(object):
         r = self._pedir("GET", "/projetos", tempo=tempo, extra=extra, aceitar=(200, 304))
         if r.codigo == 304:
             return None
-        self.marca_projetos = r.cabecalhos.get("etag") or None
-        return r.json().get("projetos", [])
+        return self._guardar_lista(r)
 
     # ---- 0.1.11 mapas (CONTRATO_API.md seção 10) -------------------------------
     def mapas_do_projeto(self, projeto_id):

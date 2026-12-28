@@ -6,6 +6,7 @@ import zipfile
 import pytest
 
 from forestmap.nucleo import geotiff_demo
+from forestmap.nucleo import imagens
 from forestmap.nucleo import mapas as m
 
 SHA = "a" * 64
@@ -81,21 +82,30 @@ def test_url_de_arquivo_permitida():
 ])
 def test_servico_online_nunca_sobe(provedor, fonte):
     assert m.classificar_raster(provedor, fonte) == m.RASTER_ONLINE
-    assert m.enviavel(provedor, fonte, True, 10, True, False) == (False, m.MOTIVO_ONLINE)
+    # 0.1.19: nunca sobe COMO ARQUIVO; o que vai é a imagem gerada (test_imagens.test_especie)
+    info = {"provedor": provedor, "fonte": fonte, "existe": True}
+    assert imagens.especie(info) != imagens.ARQUIVO
 
 
-def test_arquivo_local_no_grupo_sobe():
-    assert m.enviavel("gdal", "C:/img/orto.tif", True, 10, True, False) == (True, None)
-    assert m.enviavel("gdal", "C:/img/orto.tif|overview=1", True, 10, True, False) == (True, None)
+def _info(provedor="gdal", fonte="C:/img/orto.tif", existe=True, **mais):
+    return dict({"raster": True, "valida": True, "provedor": provedor, "fonte": fonte, "existe": existe}, **mais)
+
+
+def test_arquivo_local_sobe():
+    for fonte in ("C:/img/orto.tif", "C:/img/orto.tif|overview=1"):
+        assert imagens.aceita(_info(fonte=fonte)) == (True, None)
+        assert imagens.especie(_info(fonte=fonte)) == imagens.ARQUIVO
 
 
 def test_regras_do_que_nao_sobe():
-    assert m.enviavel("gdal", "C:/img/orto.tif", True, 10, False, False) == (False, m.MOTIVO_FORA_DO_GRUPO)
-    assert m.enviavel("gdal", "C:/img/orto.tif", True, 10, True, True) == (False, m.MOTIVO_VEIO_DO_APP)
-    assert m.enviavel("gdal", "C:/img/orto.tif", False, 10, True, False) == (False, m.MOTIVO_NAO_ARQUIVO)
-    assert m.enviavel("postgresraster", "dbname=x", True, 10, True, False) == (False, m.MOTIVO_NAO_ARQUIVO)
-    assert m.enviavel("gdal", "C:/img/orto.tif", True, 4 * GB + 1, True, False) == (False, m.MOTIVO_GRANDE_DEMAIS)
-    assert m.enviavel("gdal", "C:/img/orto.tif", True, 4 * GB, True, False) == (True, None)
+    assert imagens.aceita(_info(outro_projeto=True)) == (False, imagens.MOTIVO_OUTRO_PROJETO)
+    assert imagens.aceita(_info(veio_do_app=True)) == (False, imagens.MOTIVO_DO_APP)
+    assert imagens.especie(_info(existe=False)) != imagens.ARQUIVO
+    assert imagens.especie(_info("postgresraster", "dbname=x")) != imagens.ARQUIVO
+    linha = {"nome": "orto", "especie": imagens.ARQUIVO, "tem_sistema": True, "sistema_aceito": True, "igual": True}
+    assert imagens.planejar(dict(linha, tamanho=4 * GB + 1), {})["acao"] == imagens.SUBIR
+    assert imagens.planejar(dict(linha, tamanho=4 * GB + 1), {})["bloqueio"]
+    assert imagens.planejar(dict(linha, tamanho=4 * GB), {})["bloqueio"] is None
 
 
 def test_converter_tipo_e_nome():

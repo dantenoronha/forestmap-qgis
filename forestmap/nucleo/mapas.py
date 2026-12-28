@@ -29,12 +29,6 @@ SEM_NUVEM, SEM_ARQUIVO, JA_NO_COMPUTADOR, BAIXAR = "sem_nuvem", "sem_arquivo", "
 
 # classificação de um raster aberto no QGIS
 RASTER_ARQUIVO, RASTER_ONLINE, RASTER_NAO_ARQUIVO = "arquivo", "online", "nao_arquivo"
-# por que um raster não sobe
-MOTIVO_ONLINE = "online"
-MOTIVO_NAO_ARQUIVO = "nao_arquivo"
-MOTIVO_FORA_DO_GRUPO = "fora_do_grupo"
-MOTIVO_VEIO_DO_APP = "veio_do_app"
-MOTIVO_GRANDE_DEMAIS = "grande_demais"
 
 PROVEDOR_DE_ARQUIVO = "gdal"
 # fontes que o GDAL abre mas que são serviço ou arquivo remoto (não um arquivo local)
@@ -150,7 +144,7 @@ def url_de_arquivo_permitida(url):
 # ---- enviar ------------------------------------------------------------------------------------
 def classificar_raster(provedor, fonte):
     """'arquivo' (arquivo local que o GDAL abre), 'online' (serviço de mapa) ou
-    'nao_arquivo' (banco de dados, memória...). PURA. Online nunca aparece."""
+    'nao_arquivo' (banco de dados, memória...). PURA. Quem decide se vai: imagens.py."""
     provedor = (provedor or "").lower()
     fonte_baixa = (fonte or "").strip().lower()
     if provedor != PROVEDOR_DE_ARQUIVO:
@@ -167,24 +161,6 @@ def classificar_raster(provedor, fonte):
 def caminho_da_fonte(fonte):
     """O caminho do arquivo numa fonte do GDAL ('arquivo.tif|opcoes' -> 'arquivo.tif')."""
     return (fonte or "").split("|", 1)[0].strip()
-
-
-def enviavel(provedor, fonte, existe, tamanho, no_grupo_do_projeto, veio_do_app):
-    """(pode, motivo) de um raster aberto no QGIS. PURA.
-    Só arquivo local DENTRO do grupo do projeto; o que veio do app (mesmo sha, grupo
-    "Mapas") não sobe de novo; mais de 4 GB recusa sem pedir ao servidor."""
-    tipo = classificar_raster(provedor, fonte)
-    if tipo == RASTER_ONLINE:
-        return False, MOTIVO_ONLINE
-    if tipo != RASTER_ARQUIVO or not existe:
-        return False, MOTIVO_NAO_ARQUIVO
-    if not no_grupo_do_projeto:
-        return False, MOTIVO_FORA_DO_GRUPO
-    if veio_do_app:
-        return False, MOTIVO_VEIO_DO_APP
-    if int(tamanho or 0) > MAX_BYTES_ENVIO:
-        return False, MOTIVO_GRANDE_DEMAIS
-    return True, None
 
 
 def precisa_converter(caminho):

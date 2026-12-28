@@ -193,6 +193,8 @@ class ServidorFalso(object):
         self.envios = {}              # uploadId -> {envio, partes: {numero: (etag, bytes)}}
         self.pedidos = []             # pedidos "baixar mapa" para o celular
         self.cota = 30 * 1024 ** 3
+        # 0.1.19: o que o celular da conta sabe receber ({} = servidor antigo)
+        self.o_que_o_app_recebe = {"recebe_relevo": True, "recebe_imagem": True, "versao_do_app_conhecida": True}
         self.tamanho_da_parte = 32 * 1024 * 1024
         self.falhar_partes = 0        # as próximas N partes (PUT) caem pela rede
         self.rota_de_mapas = True     # False = servidor antigo (404 nas rotas novas)
@@ -393,10 +395,11 @@ class ServidorFalso(object):
                 return _erro(403, erro="sem_acesso", estado=estado)
             # 0.1.11 L1 (W3 do servidor): ETag forte da lista; If-None-Match igual = 304.
             lista = self.lista_de_projetos()
-            marca = '"%s"' % hashlib.sha256(json.dumps(lista, sort_keys=True).encode("utf-8")).hexdigest()
+            dados = dict({"projetos": lista}, **self.o_que_o_app_recebe)
+            marca = '"%s"' % hashlib.sha256(json.dumps(dados, sort_keys=True).encode("utf-8")).hexdigest()
             if cab.get("if-none-match", "").replace("W/", "").strip() == marca:
                 return Resposta(304, b"", {"ETag": marca})
-            return _ok({"projetos": lista}, cabecalhos={"ETag": marca})
+            return _ok(dados, cabecalhos={"ETag": marca})
         m = re.match(r"^/projetos/([^/]+)/gpkg$", rota)
         if m:
             if pedido.metodo != "GET":
@@ -577,7 +580,7 @@ class ServidorFalso(object):
             return "tamanho"
         if not _texto(corpo.get("nome"), 200) or re.search(r"[\x00-\x1f\x7f]", corpo["nome"]):
             return "nome"
-        if corpo.get("tipo") not in ("geotiff", "geopdf", "imagem"):
+        if corpo.get("tipo") not in ("geotiff", "geopdf", "imagem", "relevo"):
             return "tipo"
         if not _texto(corpo.get("projeto_id"), 128):
             return "projeto_id"
@@ -623,7 +626,7 @@ class ServidorFalso(object):
         self.blobs[sha] = dados
         del self.envios[corpo["uploadId"]]
         base = re.sub(r"\.[^.]*$", "", corpo["nome"])
-        ext = {"geotiff": ".tif", "geopdf": ".pdf"}.get(corpo["tipo"], ".zip")
+        ext = {"geotiff": ".tif", "geopdf": ".pdf", "relevo": ".tif"}.get(corpo["tipo"], ".zip")
         nome = "imported_pdfs/%s_%s%s" % (base, sha[:16], ext)
         pedido = next((p for p in self.pedidos if p["sha256"] == sha and p["situacao"] == "aguardando"), None)
         if pedido is None:

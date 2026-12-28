@@ -3,7 +3,7 @@
 
 A decisão está no núcleo (test_mapas.py, test_mapas_servidor.py); aqui se confere
 que o painel e a ponte usam aquelas decisões e o caminho decidido (QgsTask, um por
-vez, grupo Mapas só leitura, serviço online fora)."""
+vez, grupo Mapas só leitura, imagem pela mesma decisão em todo lugar)."""
 import io
 import os
 
@@ -18,6 +18,9 @@ def _ler(*partes):
 PAINEL = _ler("forestmap", "ui", "painel.py")
 PONTE = _ler("forestmap", "qgis_ponte", "mapas_qgis.py")
 CAMADAS = _ler("forestmap", "qgis_ponte", "camadas.py")
+LER = _ler("forestmap", "qgis_ponte", "ler_imagem.py")
+ATALHOS = _ler("forestmap", "ui", "atalhos.py")
+LINHA = _ler("forestmap", "ui", "linha_imagem.py")
 
 
 def _funcao(texto, nome):
@@ -66,19 +69,26 @@ def test_confere_o_tipo_real_antes_de_abrir():
     assert "textos.MAPA_TIPO_INESPERADO" in por
 
 
-def test_m3_servico_online_nunca_aparece_e_raster_marcado():
-    linhas = _funcao(PAINEL, "_linhas_de_raster")
-    assert "mapas.enviavel(" in linhas
-    assert "if not pode and motivo != mapas.MOTIVO_GRANDE_DEMAIS:\n                continue" in linhas
-    desenho = _funcao(PAINEL, "_desenhar_raster")
-    assert "pode = marcada = self._pode_enviar()" in desenho
+def test_m3_a_mesma_funcao_na_lista_no_arrasto_e_no_clique_direito():
+    """0.1.19 (muda a regra da 0.1.11): a decisão é uma só, imagens.aceita."""
+    assert "ler_imagem.rasters_para_enviar(" in _funcao(PAINEL, "_linhas_de_raster")
+    assert "imagens.aceita(info)" in _funcao(LER, "rasters_para_enviar")
+    assert "imagens.aceita(ler_imagem.ler_info(" in _funcao(ATALHOS, "decidir_camada")
+    assert "decidir_camada(" in _funcao(PAINEL, "_camada_aceita") and "decidir_camada(" in _funcao(
+        PAINEL, "preparar_envio")
+    montar = _funcao(PAINEL, "_montar_raster")
+    assert "pode = plano[\"texto\"], painel_estado.ESTILO_PENDENTE, self._pode_enviar()" in montar
+    assert "r[\"no_grupo\"] if marcada is None" in montar                 # fora do grupo: desmarcada
     assert "return bool(self.tela.envio_ligado)" in _funcao(PAINEL, "_pode_enviar")
-    assert "textos.MAPA_SERA_GEOTIFF" in desenho and "textos.MAPA_GRANDE_DEMAIS" in desenho
 
 
 def test_m3_envio_converte_e_sobe_em_partes_em_segundo_plano():
     envio = _funcao(PAINEL, "_enviar_raster")
-    assert "mapas_qgis.converter_para_geotiff(" in envio and "enviar_partes(" in envio
+    assert "gerar(progresso, cancelado)" in envio and "enviar_partes(" in envio
+    trabalho = LINHA[LINHA.index("def trabalho("):LINHA.index("def pedido_online(")]
+    for gerador in ("mapas_qgis.converter_para_geotiff(", "gerar_imagem.pintar(", "gerar_imagem.baixar_online(",
+                    "gerar_imagem.gravar_relevo("):
+        assert gerador in trabalho
     # 0.1.16: pela conta da CHAVE, nunca pela que está escolhida na tela
     assert "self._cliente_de(pid).pedir_envio(" in envio and "self._cliente_de(pid).confirmar_envio(" in envio
     assert "self.cliente." not in envio and "self.cliente." not in _funcao(PAINEL, "_baixar_mapa")

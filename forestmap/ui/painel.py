@@ -13,6 +13,7 @@ import platform
 import shutil
 import sqlite3
 import sys
+import uuid
 
 from qgis.core import Qgis, QgsApplication, QgsLayerTree, QgsMessageLog, QgsProject
 from qgis.PyQt.QtCore import QDir, QPoint, QRect, QSettings, QSize, Qt, QTimer, QUrl
@@ -29,23 +30,23 @@ try:                                            # Qt5: QtWidgets; Qt6: QtGui
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtGui import QAction
 
-from ..nucleo import (cofre_sistema, configuracoes, contas, exemplo, gpkg, mapas, novo_projeto, painel_estado,
-                      pasta_copias, pkce, textos)
+from ..nucleo import (cofre_sistema, configuracoes, contas, exemplo, gpkg, imagens, mapas, novo_projeto,
+                      painel_estado, pasta_copias, pkce, textos)
 from ..nucleo.cliente import (AtualizePlugin, Cliente, CofreMemoria, ContaErrada, ErroRede, ErroServidor, FilaCheia,
                               LimiteExcedido, NuvemRecusou,
                               SemAcesso, SemConexao, SemPermissaoDaEquipe, enviar_mudancas)
 from ..nucleo.comparar import EstadoCamada, comparar
 from ..nucleo.copia_base import (PASTA_DAS_CONTAS, CopiaBase, ErroIntegridade, nome_seguro, salvar_copia,
                                  sha256_de_arquivo)
-from ..nucleo.transferencia import TransferenciaFalsa, baixar_arquivo, enviar_partes
+from ..nucleo.transferencia import Cancelado, TransferenciaFalsa, baixar_arquivo, enviar_partes
 from ..nucleo.lote import RegistroEnvio, fixar_destino_novo, limpar_apos_atualizar, resumo_de, situacao_do_lote
 from ..nucleo.registro import limpar
 from ..nucleo.servidor_falso import ServidorFalso
 from ..nucleo.versao import VERSAO
 from ..qgis_ponte import camadas as ponte
-from ..qgis_ponte import mapas_qgis
+from ..qgis_ponte import gerar_imagem, ler_imagem, mapas_qgis
 from ..qgis_ponte.compat import enum, texto_versao_qgis
-from . import estilo
+from . import estilo, linha_imagem
 
 PASTA_PLUGIN = os.path.dirname(os.path.dirname(__file__))
 URL_SITE_PERMITIDA = "https://forestmapgeo.com.br/"
@@ -401,11 +402,11 @@ class _AlvoPreparo(object):
 
     def chaves_marcaveis(self):
         saida = [(lin["chave"], lin["checkbox"].isEnabled()) for lin in self._p._linhas]
-        return saida + [(r["chave"], r["checkbox"].isEnabled()) for r in self._p._rasters]
+        return saida + [(r["linha"], r["checkbox"].isEnabled()) for r in self._p._rasters]
 
     def marcar(self, chave, marcada):
         for item in list(self._p._linhas) + list(self._p._rasters):
-            if item["chave"] == chave and item["checkbox"].isEnabled():
+            if item.get("linha", item["chave"]) == chave and item["checkbox"].isEnabled():
                 item["checkbox"].setChecked(marcada)
 
 
@@ -417,6 +418,12 @@ def _botao_fechar(acao):
     fechar.setAutoRaise(True)
     fechar.clicked.connect(acao)
     return fechar
+
+
+# 0.1.19: por que a imagem arrastada não vai (o resto nem é aceito)
+_POR_QUE_NAO_VAI = {imagens.MOTIVO_FUNDO: textos.IMAGEM_FUNDO,
+                    imagens.MOTIVO_DO_APP: textos.IMAGEM_VEIO_DO_APP,
+                    imagens.MOTIVO_OUTRO_PROJETO: textos.IMAGEM_DE_OUTRO_PROJETO}
 
 
 class PainelForestMap(QDockWidget):
@@ -447,6 +454,12 @@ class PainelForestMap(QDockWidget):
         self._encerrado = False
         self._sem_nuvem = {}          # projeto_id -> [nomes dos mapas que não estão na nuvem]
         self._enviando = set()        # chaves das imagens em envio
+        self._escolhas_da_imagem = {}   # 0.1.19: {id da camada: o que a pessoa escolheu na linha}
+        self._faixas = {}             # {arquivo: (mínimo, máximo)} da amostra
+        self._relogio_da_tela = QTimer(self)
+        self._relogio_da_tela.setSingleShot(True)
+        self._relogio_da_tela.timeout.connect(self._tela_do_mapa_mudou)
+        self.iface.mapCanvas().extentsChanged.connect(self._mapa_andou)
         self._rasters = []
         self.config = configuracoes.Configuracoes(QSettings())     # 0.1.15 I5/J7: por computador
         self._faixas_conta = []
@@ -687,7 +700,8 @@ class PainelForestMap(QDockWidget):
             from ..qgis_ponte.chave_antiga_qgis import esquecer_chave_antiga, ler_chave_antiga
             r = cofre_sistema.migrar_chave_antiga(cofre, ler_chave_antiga, esquecer_chave_antiga)
         except Exception as erro:   # nunca impede o painel de abrir
-            QgsMessageLog.logMessage("chave antiga: %s" % type(erro).__name__, "ForestMap", Qgis.Info)
+            QgsMessageLog.logMessage("chave antiga: %s" % type(erro).__name__, "ForestMap",
+                                     enum(Qgis, "MessageLevel", "Info"))
             return
         self._conectar_de_novo = r == "conectar_de_novo"
 
@@ -708,6 +722,10 @@ class PainelForestMap(QDockWidget):
                 self._tarefa.cancel()
             except RuntimeError:
                 pass
+        try:
+            self.iface.mapCanvas().extentsChanged.disconnect(self._mapa_andou)
+        except (TypeError, RuntimeError):
+            pass
         app = QgsApplication.instance()
         if app is not None and hasattr(app, "applicationStateChanged"):
             try:
@@ -1024,6 +1042,18 @@ class PainelForestMap(QDockWidget):
         self.abas.addTab(self._montar_aba_enviar(), self._icone_svg("celular.svg"), textos.ABA_ENVIAR)
         self.abas.currentChanged.connect(self._aba_mudou)
         c.addWidget(self.abas, 1)
+        # 0.1.11 M2: "Baixando mapa 1 de 3 (240 MB)…" (o painel continua usável). 0.1.19: vale
+        # para as duas abas, com Cancelar.
+        self.quadro_transferencia = QWidget()
+        self.quadro_transferencia.setObjectName("fmTransparente")
+        andamento = QHBoxLayout(self.quadro_transferencia)
+        andamento.setContentsMargins(12, 4, 12, 8)
+        self.lbl_transferencia = _rotulo("", "fmSuave")
+        andamento.addWidget(self.lbl_transferencia, 1)
+        self.btn_cancelar = _botao(textos.AGUARDANDO_CANCELAR, "fmLinkForte", self._cancelar_transferencia)
+        andamento.addWidget(self.btn_cancelar)
+        self.quadro_transferencia.hide()
+        c.addWidget(self.quadro_transferencia)
 
         self.p_computador = _rotulo(textos.ESTE_COMPUTADOR.format(nome=self.computador), "fmRodape")
         c.addWidget(self._rodape(self.p_computador))
@@ -1267,10 +1297,12 @@ class PainelForestMap(QDockWidget):
         if not lupa.isNull():
             self.busca.addAction(lupa, enum(QLineEdit, "ActionPosition", "LeadingPosition"))
         paleta = self.busca.palette()
-        if hasattr(QPalette, "ColorRole") and hasattr(QPalette.ColorRole, "PlaceholderText"):
-            paleta.setColor(QPalette.ColorRole.PlaceholderText, QColor(estilo.COR["suave"]))
-        elif hasattr(QPalette, "PlaceholderText"):   # Qt5 >= 5.12; no 5.9 fica o do tema
-            paleta.setColor(QPalette.PlaceholderText, QColor(estilo.COR["suave"]))
+        try:
+            papel = enum(QPalette, "ColorRole", "PlaceholderText")
+        except AttributeError:                       # Qt 5.9: fica o do tema
+            papel = None
+        if papel is not None:
+            paleta.setColor(papel, QColor(estilo.COR["suave"]))
         self.busca.setPalette(paleta)
         self.busca.textChanged.connect(lambda _t: self._desenhar_cartoes())
         topo = QHBoxLayout()
@@ -1365,9 +1397,6 @@ class PainelForestMap(QDockWidget):
         rolagem.setWidget(dentro)
         c.addWidget(rolagem, 1)
         # 0.1.11 M2: "Baixando mapa 1 de 3 (240 MB)…" (o painel continua usável)
-        self.lbl_transferencia = _rotulo("", "fmSuave")
-        self.lbl_transferencia.hide()
-        c.addWidget(self.lbl_transferencia)
         c.addWidget(_rotulo(textos.RODAPE_PROJETOS, "fmRodape"))
         return aba
 
@@ -1578,7 +1607,7 @@ class PainelForestMap(QDockWidget):
         c.addWidget(_rotulo(textos.NOTA_LIXEIRA, "fmRodape"))
         return aba
 
-    def _quadro_camada(self, nome, texto, estilo_s, pode, marcada, protegida=False, extra=None):
+    def _quadro_camada(self, nome, texto, estilo_s, pode, marcada, protegida=False, extra=None, miolo=None):
         """R4: card da camada — caixa nativa, nome · contagem e a situação em etiqueta.
         Protegida: cadeado e caixa desligada. -> (quadro, caixa)"""
         quadro = QFrame()
@@ -1611,6 +1640,8 @@ class PainelForestMap(QDockWidget):
         col.addLayout(etiqueta)
         if extra:
             col.addWidget(_rotulo(extra, "fmSuave"))
+        if miolo is not None:
+            col.addWidget(miolo)
         lin.addLayout(col, 1)
         return quadro, chk
 
@@ -2619,14 +2650,15 @@ class PainelForestMap(QDockWidget):
         if self._encerrado or not self._fila:
             self._trabalhando = False
             self._fila = []
-            self.lbl_transferencia.hide()
+            self.quadro_transferencia.hide()
             return
         self._trabalhando = True
         QTimer.singleShot(0, self._fila.pop(0))
 
     def _em_segundo_plano(self, descricao, funcao, ao_terminar):
         self.lbl_transferencia.setText(descricao)
-        self.lbl_transferencia.show()
+        self.btn_cancelar.setEnabled(True)
+        self.quadro_transferencia.show()
 
         def fim(ok, resultado, erro):
             self._tarefa = None
@@ -2635,7 +2667,18 @@ class PainelForestMap(QDockWidget):
             ao_terminar(ok, resultado, erro)
 
         self._tarefa = mapas_qgis.TarefaFuncao(descricao, funcao, fim)
+        self._tarefa.progressChanged.connect(lambda p: self._andou(descricao, p))
         QgsApplication.taskManager().addTask(self._tarefa)
+
+    def _andou(self, descricao, parte):
+        if self._tarefa is not None and self.btn_cancelar.isEnabled() and parte >= 1:
+            self.lbl_transferencia.setText("%s %d%%" % (descricao, int(parte)))
+
+    def _cancelar_transferencia(self):
+        """Para o que está andando; o resto da fila segue."""
+        if self._tarefa is not None:
+            self.btn_cancelar.setEnabled(False)
+            self._tarefa.cancel()
 
     def _baixar_mapa(self, pid, mapa, i, n):
         original = mapas.arquivo_original(mapa)
@@ -2666,89 +2709,141 @@ class PainelForestMap(QDockWidget):
                 self._por_no_qgis(pid, mapa, destino)
             else:
                 self._log("mapa %s: %s" % (nome, type(erro).__name__), "Warning")
-                self._mostrar_aviso(textos.MAPA_FALHOU.format(nome=nome))
+                if not (erro is None or isinstance(erro, Cancelado)):
+                    self._mostrar_aviso(textos.MAPA_FALHOU.format(nome=nome))
             self._proximo()
 
         self._em_segundo_plano(mapas.texto_baixando(i, n, tamanho), trabalho, terminou)
 
     # ======================================================================
-    # 0.1.11 M3: imagem posta no grupo do projeto vai para a conta
+    # 0.1.11 M3 / 0.1.19: as imagens abertas no QGIS vão para a conta
     # ======================================================================
-    def _linhas_de_raster(self, projeto_destino, chave_destino):
-        """As imagens de arquivo local DENTRO do grupo do projeto de destino. Serviço
-        online (e o que veio do app) nunca aparece."""
+    def _alvo_das_imagens(self, destino):
+        """A quem a imagem de um grupo tem de pertencer para aparecer neste destino."""
+        if destino.get("novo_projeto_nome"):
+            return painel_estado.PREFIXO_GRUPO_NOVO + self._chave_destino(destino)
+        return self._projeto_do_destino(destino)
+
+    def _linhas_de_raster(self, destino):
+        """Todas as imagens abertas que podem ir (imagens.aceita), dentro ou fora do grupo."""
         saida = []
-        if not projeto_destino:
-            return saida
-        enviados = self.copia.ler_mapas_enviados(chave_destino)
-        for info in mapas_qgis.rasters_do_grupo(projeto_destino):
-            caminho = info["caminho"]
-            existe = os.path.isfile(caminho)
-            tamanho = os.path.getsize(caminho) if existe else 0
-            pode, motivo = mapas.enviavel(info["provedor"], info["fonte"], existe, tamanho, info["no_grupo"],
-                                          info["veio_do_app"])
-            if not pode and motivo != mapas.MOTIVO_GRANDE_DEMAIS:
-                continue
-            chave = mapas.chave_do_raster(caminho, tamanho, os.path.getmtime(caminho))
-            situacao, hora = mapas.situacao_raster(chave, enviados)
-            sistema, wkt = mapas_qgis.sistema_do_envio(info["camada"], caminho)
-            saida.append({"sistema": sistema, "wkt": wkt, "camada": info["camada"], "caminho": caminho,
-                          "tamanho": tamanho, "chave": chave,
-                          "pode": pode, "situacao": situacao, "hora": hora,
-                          "nome": ponte.nome_limpo(info["camada"])})
+        for camada, info in ler_imagem.rasters_para_enviar(self._alvo_das_imagens(destino)):
+            try:
+                saida.append(self._ler_raster(camada, info, destino))
+            except Exception as erro:      # uma imagem com defeito não derruba a lista
+                self._log("imagem: %s" % imagens.nome_do_erro(erro), "Warning")
         return saida
 
-    def _desenhar_raster(self, r, hoje):
+    def _ler_raster(self, camada, info, destino):
+        chave_destino = self._chave_destino(destino)
+        conta = imagens.relevo_na_conta(self._cliente_de(chave_destino).o_que_recebe)
+        r = linha_imagem.ler_linha(camada, info, self.iface.mapCanvas(), conta,
+                                   self._escolhas_da_imagem.get(camada.id(), {}), self._faixas)
+        r["destino"] = destino
+        r["situacao"], r["hora"] = mapas.situacao_raster(r["chave"], self.copia.ler_mapas_enviados(chave_destino))
+        return r
+
+    def _montar_raster(self, r, marcada=None):
+        """O card da imagem. [marcada] None = a marcação inicial: dentro do grupo do projeto."""
+        plano, hoje = r["plano"], datetime.date.today()
+        notas = list(plano["notas"])
+        texto, estilo_r, pode = plano["texto"], painel_estado.ESTILO_PENDENTE, self._pode_enviar()
         if r["chave"] in self._enviando:
-            texto, estilo_r = textos.MAPA_ENVIANDO.format(nome=r["nome"], tamanho=mapas.tamanho_legivel(
-                r["tamanho"])), painel_estado.ESTILO_ESPERA
-            pode = marcada = False
-        elif not r["pode"]:
-            texto, estilo_r, pode, marcada = textos.MAPA_GRANDE_DEMAIS, painel_estado.ESTILO_AVISO, False, False
+            texto, estilo_r, pode = textos.IMAGEM_PREPARANDO.format(nome=r["nome"]), painel_estado.ESTILO_ESPERA, False
+        elif plano["bloqueio"]:
+            texto, estilo_r, pode = plano["bloqueio"], painel_estado.ESTILO_AVISO, False
         elif r["situacao"] == "enviado":
             texto = textos.MAPA_ENVIADO.format(hora=painel_estado.quando(r["hora"], hoje))
-            estilo_r, pode, marcada = painel_estado.ESTILO_OK, False, False
-        elif r["sistema"] == mapas.SEM_SISTEMA:
-            texto, estilo_r, pode, marcada = textos.MAPA_ENVIO_SEM_SISTEMA, painel_estado.ESTILO_AVISO, False, False
-        else:
-            texto = mapas.texto_imagem(r["tamanho"])
-            if mapas.precisa_converter(r["caminho"]):
-                texto += " · " + textos.MAPA_SERA_GEOTIFF
-            estilo_r = painel_estado.ESTILO_PENDENTE
-            pode = marcada = self._pode_enviar()      # decidido: MARCADA para enviar
-        quadro, chk = self._quadro_camada(r["nome"], texto, estilo_r, pode, marcada)
+            estilo_r, pode = painel_estado.ESTILO_OK, False
+        marcada = bool(pode and (r["no_grupo"] if marcada is None else marcada))
+        miolo = None if r["chave"] in self._enviando else linha_imagem.escolhas(
+            r, lambda novo, r=r: self._escolheu_na_imagem(r, novo))
+        quadro, chk = self._quadro_camada(r["nome"], texto, estilo_r, pode, marcada, extra="\n".join(notas),
+                                          miolo=miolo)
         chk.toggled.connect(self._atualizar_resumo)
-        r["checkbox"] = chk
+        r["checkbox"], r["quadro"] = chk, quadro
+        return quadro
+
+    def _desenhar_raster(self, r):
         self._rasters.append(r)
-        self.lista_camadas.addWidget(quadro)
+        self.lista_camadas.addWidget(self._montar_raster(r))
+
+    def _escolheu_na_imagem(self, r, novo):
+        escolha = dict(self._escolhas_da_imagem.get(r["camada"].id(), {}), **novo)
+        self._escolhas_da_imagem[r["camada"].id()] = escolha
+        # quem escolhe relevo ou imagem numa linha parada quer enviar
+        self._refazer_raster(r, True if "como" in novo else r["checkbox"].isChecked())
+
+    def _refazer_raster(self, r, marcada):
+        """Troca só este card, no mesmo lugar (as outras linhas não são lidas de novo)."""
+        if r not in self._rasters:      # a lista foi refeita no meio
+            return
+        try:
+            novo = self._ler_raster(r["camada"], r["info"], r["destino"])
+        except RuntimeError:            # a camada saiu do QGIS
+            self._calcular_envio()
+            return
+        lugar = self.lista_camadas.indexOf(r["quadro"])
+        self.lista_camadas.takeAt(lugar)
+        r["quadro"].hide()
+        r["quadro"].deleteLater()
+        self._rasters[self._rasters.index(r)] = novo
+        self.lista_camadas.insertWidget(lugar, self._montar_raster(novo, marcada))
+        self._atualizar_resumo()
+
+    def _mapa_andou(self):
+        if any(r["especie"] == imagens.ONLINE for r in self._rasters):
+            self._relogio_da_tela.start(400)
+
+    def _tela_do_mapa_mudou(self):
+        """A "Tela atual" mostrada (área e tamanho) é sempre a que vai."""
+        if self._encerrado or self.abas.currentIndex() != 1 or self._ocupado_n:
+            return
+        for r in [x for x in self._rasters if x["especie"] == imagens.ONLINE]:
+            campo = r.get("campo_detalhe")
+            if campo is None or not campo.isModified():      # não apaga o que está sendo digitado
+                self._refazer_raster(r, r["checkbox"].isChecked() if r["checkbox"].isEnabled() else None)
 
     def _rasters_marcados(self):
         return [r for r in self._rasters if r["checkbox"].isChecked() and r["checkbox"].isEnabled()]
 
     def _enviar_raster(self, pid, chave_destino, r):
-        nome, caminho, chave = r["nome"], r["caminho"], r["chave"]
-        converter, wkt = r["sistema"] == mapas.GRAVAR_SISTEMA, r["wkt"]
-        temporario = os.path.join(self.pasta_dados, "envio", nome_seguro(nome, "imagem") + ".tif")
+        nome, chave, gerar, tipo, temporario = r["nome"], r["chave"], r["gerar"], r["tipo"], r["temporario"]
         self._enviando.add(chave)
+        if self.abas.currentIndex() == 1:
+            self._calcular_envio()
 
         def fim():
-            if converter:
-                try:
-                    os.remove(temporario)
-                except OSError:
-                    pass
+            try:
+                os.remove(temporario)
+            except OSError:
+                pass
             self._enviando.discard(chave)
             if self.abas.currentIndex() == 1:
                 self._calcular_envio()
             self._proximo()
+
+        def falhou(erro):
+            self._log("imagem: %s" % imagens.nome_do_erro(erro), "Warning")
+            if erro is None or isinstance(erro, Cancelado):
+                self._mensagem(textos.IMAGEM_CANCELADA.format(nome=nome))
+            elif isinstance(erro, gerar_imagem.LinkVencido):
+                self._mostrar_aviso(textos.IMAGEM_LINK_VENCIDO)
+            elif isinstance(erro, gerar_imagem.PedacoFalhou):
+                self._mostrar_aviso(textos.IMAGEM_FALTOU_PEDACO.format(nome=nome))
+            elif isinstance(erro, gerar_imagem.NaoPareceAltitude):
+                self._mostrar_aviso("%s: %s" % (nome, textos.RELEVO_NAO_PARECE))
+            else:
+                self._mostrar_aviso(textos.MAPA_ENVIO_FALHOU.format(nome=nome))
+            fim()
 
         def registrar(sha):
             enviados = self.copia.ler_mapas_enviados(chave_destino)
             enviados[chave] = {"sha": sha, "hora": _agora_local_iso()}
             self.copia.gravar_mapas_enviados(chave_destino, enviados)
 
-        def preparar(_progresso, _cancelado):
-            arquivo = mapas_qgis.converter_para_geotiff(caminho, temporario, wkt) if converter else caminho
+        def preparar(progresso, cancelado):
+            arquivo = gerar(progresso, cancelado)
             tamanho = os.path.getsize(arquivo)
             if tamanho > mapas.MAX_BYTES_ENVIO:
                 return arquivo, tamanho, None
@@ -2756,9 +2851,7 @@ class PainelForestMap(QDockWidget):
 
         def preparado(ok, resultado, erro):
             if not ok:
-                self._log("imagem %s: %s" % (nome, erro), "Warning")
-                self._mostrar_aviso(textos.MAPA_ENVIO_FALHOU.format(nome=nome))
-                fim()
+                falhou(erro)
                 return
             arquivo, tamanho, sha = resultado
             if sha is None:
@@ -2766,7 +2859,7 @@ class PainelForestMap(QDockWidget):
                 fim()
                 return
             envio = {"sha256": sha, "tamanho": tamanho, "nome": mapas.nome_do_envio(nome, arquivo),
-                     "tipo": mapas.tipo_do_envio(arquivo), "projeto_id": contas.projeto_de(pid)}
+                     "tipo": tipo, "projeto_id": contas.projeto_de(pid)}
             try:
                 with self._ocupado():
                     pedido = self._cliente_de(pid).pedir_envio(envio)
@@ -2790,9 +2883,7 @@ class PainelForestMap(QDockWidget):
 
             def subiu(ok_partes, etags, erro_partes):
                 if not ok_partes:
-                    self._log("imagem %s: %s" % (nome, type(erro_partes).__name__), "Warning")
-                    self._mostrar_aviso(textos.MAPA_ENVIO_FALHOU.format(nome=nome))
-                    fim()
+                    falhou(erro_partes)
                     return
                 try:
                     with self._ocupado():
@@ -2814,8 +2905,7 @@ class PainelForestMap(QDockWidget):
             self._em_segundo_plano(textos.MAPA_ENVIANDO.format(nome=nome, tamanho=mapas.tamanho_legivel(tamanho)),
                                    subir, subiu)
 
-        self._em_segundo_plano(textos.MAPA_ENVIANDO.format(nome=nome, tamanho=mapas.tamanho_legivel(r["tamanho"])),
-                               preparar, preparado)
+        self._em_segundo_plano(textos.IMAGEM_PREPARANDO.format(nome=nome), preparar, preparado)
 
     # ======================================================================
     # Enviar ao celular
@@ -3029,8 +3119,8 @@ class PainelForestMap(QDockWidget):
             self._linhas.append(linha)
             self.lista_camadas.addWidget(quadro)
         self._rasters = []
-        for r in self._linhas_de_raster(projeto_destino, chave_destino):
-            self._desenhar_raster(r, hoje)
+        for r in self._linhas_de_raster(destino):
+            self._desenhar_raster(r)
         if not self._linhas and not self._rasters:      # 0.1.13 E2
             self.lista_camadas.addWidget(_rotulo(textos.NADA_PARA_ESTE_PROJETO, "fmData"))
         self.lista_camadas.addStretch(1)
@@ -3061,6 +3151,11 @@ class PainelForestMap(QDockWidget):
         if not (marcadas or rasters) or not self._pode_enviar() or destino.get("nenhum"):
             return
         chave_destino = self._chave_destino(destino)
+        com_mudanca = [m for m in marcadas if m["resultado"].tem_mudancas()]
+        if imagens.so_imagem_em_projeto_novo(self._projeto_do_destino(destino) is None, novo_projeto.foi_enviado(
+                self.copia.ler_envio(chave_destino)), com_mudanca, rasters):
+            self._mostrar_aviso(textos.IMAGEM_PROJETO_NOVO)
+            return
         texto = self._texto_do_resumo(marcadas, rasters)
         recusas = [x.texto() for m in marcadas for x in m["resultado"].recusas]
         if recusas:
@@ -3075,7 +3170,7 @@ class PainelForestMap(QDockWidget):
             return
         projeto_destino = self._projeto_do_destino(destino)
         if not marcadas:
-            self._enfileirar_rasters(rasters, projeto_destino, chave_destino)
+            self._enfileirar_rasters(rasters, destino)
             self._calcular_envio()
             return
         estados, registro = self._ler_envio(chave_destino)
@@ -3110,7 +3205,7 @@ class PainelForestMap(QDockWidget):
                 self._log("envio interrompido pela rede", "Warning")
             else:
                 self._tratar_erro(erro)
-        self._enfileirar_rasters(rasters, projeto_destino, chave_destino)
+        self._enfileirar_rasters(rasters, destino)
         self._calcular_envio()
         self._desenhar_cartoes(recalcular=True)      # 0.1.15 J1: "Com mudanças" depois do envio
 
@@ -3125,15 +3220,21 @@ class PainelForestMap(QDockWidget):
         return painel_estado.destinos_do_atalho(projetos, grupos)
 
     def _camada_aceita(self, id_da_camada):
-        from .atalhos import camada_pode
-        return camada_pode(QgsProject.instance().mapLayer(id_da_camada))
+        """O arrasto. O mapa de fundo também entra: a recusa é explicada ao soltar."""
+        from .atalhos import decidir_camada
+        aceita, motivo = decidir_camada(QgsProject.instance().mapLayer(id_da_camada))
+        return aceita or motivo in _POR_QUE_NAO_VAI
 
     def preparar_envio(self, id_da_camada, destino):
         """Abre a aba Enviar com a camada marcada e o "Vai para" no destino. NUNCA envia:
         o envio só acontece no botão Enviar, com a confirmação de sempre.
         `destino` None = "Projeto novo…" (abre o formulário da 0.1.14 e depois segue)."""
         camada = QgsProject.instance().mapLayer(id_da_camada)
-        if not self._camada_aceita(id_da_camada):
+        from .atalhos import decidir_camada
+        aceita, motivo = decidir_camada(camada, self._alvo_das_imagens(destino) if destino else None)
+        if not aceita:
+            if motivo in _POR_QUE_NAO_VAI:
+                self._mostrar_aviso(_POR_QUE_NAO_VAI[motivo])
             return False
         if self.tela is None or self.tela.nome != painel_estado.TELA_PRINCIPAL:
             self._preparo_pendente = (id_da_camada, destino)     # segue quando a tela principal abrir
@@ -3151,18 +3252,35 @@ class PainelForestMap(QDockWidget):
         if marcada:
             self._mensagem(textos.PREPARADO.format(camada=nome))
         else:
-            self._mostrar_aviso(textos.PREPARADO_SEM_MUDANCA.format(camada=nome))
+            parada = [r["plano"]["bloqueio"] for r in self._rasters
+                      if r["linha"] == ponte.chave_da_camada(camada) and r["plano"]["bloqueio"]]
+            self._mostrar_aviso(parada[0] if parada else textos.PREPARADO_SEM_MUDANCA.format(camada=nome))
         return marcada
 
-    def _enfileirar_rasters(self, rasters, projeto_destino, chave_destino):
-        """0.1.11 M3: as imagens vão em segundo plano, uma por vez, depois das camadas."""
+    def _enfileirar_rasters(self, rasters, destino):
+        """0.1.11 M3: as imagens vão em segundo plano, uma por vez, depois das camadas.
+        Projeto novo (0.1.19): só depois de uma camada ter criado o projeto na conta."""
+        chave_destino = self._chave_destino(destino)
+        projeto = self._projeto_do_destino(destino)
+        if projeto is None and rasters:
+            envio = self.copia.ler_envio(chave_destino)
+            if not novo_projeto.foi_enviado(envio):      # a camada não chegou: já há aviso na tela
+                return
+            projeto = contas.chave(self._membro, envio["novo_projeto_id"])
         for r in rasters:
-            # 0.1.18: o sistema pode ter mudado no QGIS depois que a lista foi montada
-            r["sistema"], r["wkt"] = mapas_qgis.sistema_do_envio(r["camada"], r["caminho"])
-            if r["sistema"] == mapas.SEM_SISTEMA:
-                self._mostrar_aviso(textos.MAPA_ENVIO_SEM_SISTEMA)
+            # 0.1.18: a camada pode ter mudado no QGIS depois que a lista foi montada
+            try:
+                r = self._ler_raster(r["camada"], r["info"], r["destino"])
+                if r["plano"]["bloqueio"]:
+                    self._mostrar_aviso(r["plano"]["bloqueio"])
+                    continue
+                r["temporario"] = os.path.join(self.pasta_dados, "envio", "%s.tif" % uuid.uuid4().hex)
+                r["gerar"], r["tipo"] = linha_imagem.trabalho(r, r["temporario"])
+            except Exception as erro:
+                self._log("imagem: %s" % imagens.nome_do_erro(erro), "Warning")
+                self._mostrar_aviso(textos.MAPA_ENVIO_FALHOU.format(nome=r["nome"]))
                 continue
-            self._enfileirar(lambda r=r: self._enviar_raster(projeto_destino, chave_destino, r))
+            self._enfileirar(lambda r=r: self._enviar_raster(projeto, chave_destino, r))
 
     # ======================================================================
     # modo demonstração

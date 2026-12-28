@@ -257,23 +257,3 @@ def adicionar_mapa(projeto_id, nome, caminho, sha):
     QgsProject.instance().addMapLayer(camada, False)
     _grupo_mapas(grupo, True).addLayer(camada)
     return camada
-
-
-def rasters_do_grupo(projeto_id):
-    """Os rasters DENTRO do grupo do projeto (fora o grupo "Mapas" que veio do app):
-    [{camada, provedor, fonte, caminho, no_grupo, veio_do_app}]."""
-    grupo = grupo_do_projeto(projeto_id)
-    if grupo is None:
-        return []
-    do_app = shas_dos_mapas_abertos(projeto_id)
-    saida = []
-    for no in grupo.findLayers():
-        camada = no.layer()
-        if not isinstance(camada, QgsRasterLayer) or not camada.isValid():
-            continue
-        fonte = camada.source()
-        saida.append({"camada": camada, "provedor": camada.providerType(), "fonte": fonte,
-                      "caminho": mapas.caminho_da_fonte(fonte), "no_grupo": True,
-                      "veio_do_app": bool(camada.customProperty(PROP_MAPA_SHA))
-                      and camada.customProperty(PROP_MAPA_SHA) in do_app})
-    return saida
