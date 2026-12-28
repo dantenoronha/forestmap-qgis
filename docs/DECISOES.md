@@ -417,3 +417,6 @@ Profissional abrem igual · D10 arquitetura do Estudo, seção 13.
     parte entre aspas e só a reconhece sem elas; o plugin mandava com aspas desde a 0.1.11. O servidor
     falso exigia as aspas, por isso os testes passavam: agora ele recusa como o de verdade. O servidor
     da conta também passou a tirar as aspas (vale para a 0.1.18 quando for publicado).
+60. **(0.1.19, erro consertado) Imagem estreita era recusada no celular.** O QGIS grava em blocos de 256;
+    com um lado menor que isso, o bloco fica maior que a imagem, e o app até a 1.210 recusa o arquivo.
+    O complemento passa a gravar essas em faixas (`guardar_pronto`); o app 1.211 aceita os dois.

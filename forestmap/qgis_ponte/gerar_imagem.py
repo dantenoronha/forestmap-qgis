@@ -20,6 +20,7 @@ from qgis.PyQt.QtNetwork import QNetworkRequest
 from ..nucleo import imagens
 from ..nucleo.transferencia import Cancelado
 from .compat import enum, executar
+from .mapas_qgis import guardar_pronto
 
 BLOCO = 1024
 JUNTOS = 4                  # pedidos ao mesmo tempo: poucos, para o serviço não barrar
@@ -126,7 +127,7 @@ def pintar(copia, destino, progresso, cancelado):
                 progresso(100.0 * feitos / total)
         _guardar(saida)
         saida = None
-        os.replace(parcial, destino)
+        guardar_pronto(parcial, destino)
         return destino
     finally:
         saida = None
@@ -268,7 +269,7 @@ def baixar_online(online, destino, progresso, cancelado):
                               progresso, cancelado)
         igual = online["servico"] != imagens.SERVICO_XYZ and not online.get("wkt_final")
         if igual:
-            os.replace(parcial, destino)
+            guardar_pronto(parcial, destino)
             return destino
         opcoes = dict(format="GTiff", resampleAlg="average" if online["servico"] == imagens.SERVICO_XYZ
                       else "bilinear", multithread=False,
@@ -285,7 +286,7 @@ def baixar_online(online, destino, progresso, cancelado):
         if saida is None or gdal.GetLastErrorType() >= gdal.CE_Failure:
             raise IOError("a imagem não foi gravada")
         saida = None
-        os.replace(final, destino)
+        guardar_pronto(final, destino)
         return destino
     finally:
         saida = None
@@ -406,7 +407,7 @@ def gravar_relevo(relevo, destino, progresso, cancelado):
             raise IOError("o relevo não foi gravado")
         saida = None
         _conferir_relevo(parcial)
-        os.replace(parcial, destino)
+        guardar_pronto(parcial, destino)
         return destino
     finally:
         saida = None
@@ -420,12 +421,15 @@ def _conferir_relevo(caminho):
     gdal, _osr = _gdal()
     dados = gdal.OpenEx(caminho, gdal.OF_RASTER)
     banda = dados.GetRasterBand(1) if dados is not None and dados.RasterCount == 1 else None
-    if banda is None or banda.DataType != gdal.GDT_Float32 or banda.GetNoDataValue() != imagens.SEM_DADO \
-            or not dados.GetProjection():
-        raise ValueError("o relevo gravado não confere")
     try:
-        menor, maior = banda.ComputeRasterMinMax(False)
-    except (RuntimeError, TypeError, ValueError):
-        raise NaoPareceAltitude("sem valores")
+        if banda is None or banda.DataType != gdal.GDT_Float32 or banda.GetNoDataValue() != imagens.SEM_DADO \
+                or not dados.GetProjection():
+            raise ValueError("o relevo gravado não confere")
+        try:
+            menor, maior = banda.ComputeRasterMinMax(False)
+        except (RuntimeError, TypeError, ValueError):
+            raise NaoPareceAltitude("sem valores")
+    finally:
+        banda = dados = None        # aberto, o Windows não deixa apagar o recusado
     if not imagens.parece_altitude(menor, maior):
         raise NaoPareceAltitude("fora da faixa")

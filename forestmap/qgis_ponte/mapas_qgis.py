@@ -147,6 +147,34 @@ class TransferenciaQgis(object):
 
 
 # ---- converter (dentro da tarefa) ------------------------------------------------------------
+def guardar_pronto(parcial, destino):
+    """O arquivo gravado vira o definitivo. Com um lado menor que o bloco (256), vai em faixas:
+    o app até a 1.210 recusa bloco maior que a imagem."""
+    from osgeo import gdal   # vem com o QGIS
+    dados = gdal.OpenEx(parcial, gdal.OF_RASTER)
+    largura, altura = dados.RasterXSize, dados.RasterYSize
+    bloco_x, bloco_y = dados.GetRasterBand(1).GetBlockSize()
+    if bloco_x > largura or bloco_y > altura:
+        faixas = destino + ".faixas.tif"
+        saida = None
+        try:
+            saida = gdal.Translate(faixas, dados, options=gdal.TranslateOptions(
+                format="GTiff", creationOptions=["TILED=NO", "BLOCKYSIZE=%d" % min(16, altura),
+                                                 "COMPRESS=DEFLATE", "INTERLEAVE=PIXEL"]))
+            if saida is None:
+                raise IOError("a imagem não foi gravada")
+            saida = None   # fecha antes de renomear
+            os.replace(faixas, destino)
+        finally:
+            saida = dados = None
+            for resto in (faixas, parcial):
+                if os.path.exists(resto):
+                    os.remove(resto)
+        return
+    dados = None
+    os.replace(parcial, destino)
+
+
 def converter_para_geotiff(origem, destino, wkt):
     """A imagem -> GeoTIFF DEFLATE com o sistema de coordenadas [wkt] (o da camada)
     gravado dentro. [wkt] é texto: a tarefa nunca toca no objeto da camada."""
@@ -160,7 +188,7 @@ def converter_para_geotiff(origem, destino, wkt):
     if saida is None:
         raise ValueError("o GDAL não converteu a imagem")
     saida = None   # fecha o arquivo antes de renomear
-    os.replace(destino + ".parcial.tif", destino)
+    guardar_pronto(destino + ".parcial.tif", destino)
     return destino
 
 

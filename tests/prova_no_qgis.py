@@ -169,9 +169,9 @@ def prova_pintar():
             continue
         d = gdal.OpenEx(destino)
         e = d.GetMetadata("IMAGE_STRUCTURE")
-        conferir(nome + ": RGBA de 8 bits, DEFLATE, em blocos", d.RasterCount == 4
+        conferir(nome + ": RGBA de 8 bits, DEFLATE", d.RasterCount == 4
                  and gdal.GetDataTypeName(d.GetRasterBand(1).DataType) == "Byte" and e.get("COMPRESSION") == "DEFLATE"
-                 and e.get("INTERLEAVE") == "PIXEL" and d.GetRasterBand(1).GetBlockSize()[0] == 256)
+                 and e.get("INTERLEAVE") == "PIXEL")
         g, o = d.GetGeoTransform(), gdal.OpenEx(caminho).GetGeoTransform()
         conferir(nome + ": cantos iguais", all(abs(a - b) < 1e-6 for a, b in zip(g, o)))
         pontos = [(5, 5), (150, 100), (290, 190)]
@@ -350,6 +350,31 @@ def prova_relevo():
     conferir("fora da faixa: não envia", not ok and type(erro).__name__ == "NaoPareceAltitude", type(erro).__name__)
 
 
+def prova_dos_blocos():
+    """O app até a 1.210 recusa bloco maior que a imagem: o que foi gravado acima não pode ter."""
+    from forestmap.qgis_ponte.mapas_qgis import converter_para_geotiff
+    cor = tiff("estreita.tif", 4, gdal.GDT_Byte, lambda b, x, y: 255 if b == 4 else (x + y * b) % 250, w=709, h=203)
+    for nome, origem in (("estreita", cor), ("grande", os.path.join(PASTA, "grande.tif"))):
+        converter_para_geotiff(origem, os.path.join(PASTA, "c_%s.tif" % nome), ref(31981))
+    a, b = gdal.OpenEx(cor), gdal.OpenEx(os.path.join(PASTA, "c_estreita.tif"))
+    conferir("estreita: os mesmos pontos", a.ReadRaster() == b.ReadRaster() and b.GetProjection() != "")
+    a = b = None
+    vistos = 0
+    for nome in sorted(n for n in os.listdir(PASTA)
+                       if n.endswith(".tif") and n.startswith(("saida_", "sad_saida", "online", "r_", "c_"))):
+        d = gdal.OpenEx(os.path.join(PASTA, nome))
+        x, y = d.GetRasterBand(1).GetBlockSize()
+        conferir("bloco cabe na imagem: " + nome, x <= d.RasterXSize and y <= d.RasterYSize,
+                 (x, y, d.RasterXSize, d.RasterYSize))
+        vistos += 1
+        d = None
+    conferir("blocos: viu os arquivos", vistos > 8, vistos)
+    d = gdal.OpenEx(os.path.join(PASTA, "c_grande.tif"))
+    conferir("grande: continua em blocos", d.GetRasterBand(1).GetBlockSize() == [256, 256])
+    d = None
+    conferir("blocos: nada sobrou", not [n for n in os.listdir(PASTA) if ".faixas" in n or ".parcial" in n])
+
+
 def main():
     app = QgsApplication([], False)
     app.initQgis()
@@ -360,6 +385,7 @@ def main():
         prova_pintar()
         prova_online(srv.server_port)
         prova_relevo()
+        prova_dos_blocos()
     finally:
         srv.shutdown()
     print("FALHAS: %d %s" % (len(FALHAS), FALHAS), flush=True)
